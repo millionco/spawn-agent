@@ -74,8 +74,8 @@ From the upstream README:
 
 This repo imports the TypeScript SDK as `@agentclientprotocol/sdk` in:
 
-- `packages/use-local-agent/src/types.ts`
-- `packages/use-local-agent/src/local-agent.ts`
+- `packages/spawn-agent/src/types.ts`
+- `packages/spawn-agent/src/spawn-agent.ts`
 
 ## How to read the schema
 

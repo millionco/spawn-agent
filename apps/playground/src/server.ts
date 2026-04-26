@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
-import { LocalAgent, type AgentAdapter, type AgentEvent, type SessionId } from "use-local-agent";
+import { SpawnAgent, type AgentAdapter, type AgentEvent, type SessionId } from "spawn-agent";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const echoAgentPath = resolve(here, "./echo-agent.mjs");
@@ -68,7 +68,7 @@ const send = (socket: WebSocket, payload: OutgoingMessageJson): void => {
 };
 
 const handleConnection = async (socket: WebSocket): Promise<void> => {
-  let agent: LocalAgent | undefined;
+  let agent: SpawnAgent | undefined;
   let sessionId: SessionId | undefined;
   let activeStreamCancel: (() => Promise<void>) | undefined;
 
@@ -78,7 +78,7 @@ const handleConnection = async (socket: WebSocket): Promise<void> => {
   };
 
   try {
-    agent = await LocalAgent.connect(echoAdapter, {
+    agent = await SpawnAgent.connect(echoAdapter, {
       cwd: process.cwd(),
       permission: "auto-allow",
       inactivityTimeoutMs: 0,

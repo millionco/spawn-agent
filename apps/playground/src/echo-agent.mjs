@@ -61,8 +61,8 @@ const agent = {
   },
 
   loadSession: async () => ({}),
-  unstable_resumeSession: async () => ({}),
-  unstable_closeSession: async () => ({}),
+  resumeSession: async () => ({}),
+  closeSession: async () => ({}),
   listSessions: async () => ({ sessions: [] }),
   setSessionMode: async () => ({}),
   setSessionConfigOption: async (params) => ({

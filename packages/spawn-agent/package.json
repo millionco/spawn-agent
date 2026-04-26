@@ -1,0 +1,57 @@
+{
+  "name": "spawn-agent",
+  "version": "0.0.0",
+  "description": "Spawn any locally-installed coding agent (Claude Code, Codex, Cursor, Copilot, Gemini, OpenCode, Droid, Pi) as a Vercel AI SDK provider over the Agent Client Protocol.",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./adapters": {
+      "types": "./dist/adapters/index.d.mts",
+      "default": "./dist/adapters/index.mjs"
+    },
+    "./ai-sdk": {
+      "types": "./dist/ai-sdk/index.d.mts",
+      "default": "./dist/ai-sdk/index.mjs"
+    },
+    "./testing": {
+      "types": "./dist/testing/mock-agent.d.mts",
+      "default": "./dist/testing/mock-agent.mjs"
+    }
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test run",
+    "test:watch": "vp test",
+    "typecheck": "tsc --noEmit",
+    "lint": "vp lint",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "^0.24.0",
+    "@agentclientprotocol/sdk": "^0.20.0",
+    "@ai-sdk/provider": "^3.0.8",
+    "@ai-sdk/provider-utils": "^4.0.23",
+    "@zed-industries/codex-acp": "^0.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.17",
+    "ai": "^6.0.168",
+    "typescript": "^5.7.0"
+  },
+  "peerDependencies": {
+    "ai": "^6.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
