@@ -97,8 +97,14 @@ export interface ModelPreference {
   readonly value: string;
 }
 
+export interface SlashCommandInput {
+  readonly name: string;
+  readonly input?: string;
+}
+
 export interface PromptInput {
-  readonly prompt: string | readonly ContentBlock[];
+  readonly prompt?: string | readonly ContentBlock[];
+  readonly command?: SlashCommandInput;
   readonly meta?: Record<string, unknown>;
   readonly modelPreference?: ModelPreference;
   readonly systemPrompt?: string;
@@ -108,6 +114,7 @@ export interface PromptInput {
 export interface CreateSessionInput {
   readonly cwd?: string;
   readonly mcpServers?: readonly McpServer[];
+  readonly additionalDirectories?: readonly string[];
   readonly meta?: Record<string, unknown>;
   readonly systemPrompt?: string;
   readonly signal?: AbortSignal;

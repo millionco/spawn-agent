@@ -22,6 +22,12 @@ export const claude = (options: AdapterFactoryOptions = {}): AgentAdapter => ({
     }
   },
   checkAuthenticated: async () => {
+    if (
+      typeof process.env.ANTHROPIC_API_KEY === "string" &&
+      process.env.ANTHROPIC_API_KEY.trim().length > 0
+    ) {
+      return true;
+    }
     try {
       const result = await runCommand("claude", ["auth", "status"], {
         timeoutMs: DEFAULT_AUTH_CHECK_TIMEOUT_MS,
@@ -50,21 +56,27 @@ export const claude = (options: AdapterFactoryOptions = {}): AgentAdapter => ({
       );
     }
 
-    let authStatus: { loggedIn?: boolean } = {};
-    try {
-      const result = await runCommand("claude", ["auth", "status"], {
-        timeoutMs: DEFAULT_AUTH_CHECK_TIMEOUT_MS,
-      });
-      authStatus = JSON.parse(result.stdout || "{}") as { loggedIn?: boolean };
-    } catch {
-      authStatus = {};
-    }
-    if (!authStatus.loggedIn) {
-      throw new AgentUnauthenticatedError(
-        PROVIDER,
-        "Claude Code is not authenticated. Run `claude login` and try again.",
-        "claude login",
-      );
+    const hasEnvKey =
+      typeof process.env.ANTHROPIC_API_KEY === "string" &&
+      process.env.ANTHROPIC_API_KEY.trim().length > 0;
+
+    if (!hasEnvKey) {
+      let authStatus: { loggedIn?: boolean } = {};
+      try {
+        const result = await runCommand("claude", ["auth", "status"], {
+          timeoutMs: DEFAULT_AUTH_CHECK_TIMEOUT_MS,
+        });
+        authStatus = JSON.parse(result.stdout || "{}") as { loggedIn?: boolean };
+      } catch {
+        authStatus = {};
+      }
+      if (!authStatus.loggedIn) {
+        throw new AgentUnauthenticatedError(
+          PROVIDER,
+          "Claude Code is not authenticated. Set ANTHROPIC_API_KEY or run `claude login` and try again.",
+          "claude login",
+        );
+      }
     }
 
     const shimPath = resolvePackageEntry(SHIM_PACKAGE, SHIM_ENTRY);

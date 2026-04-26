@@ -73,6 +73,11 @@ export const runCommand = (
     if (options.timeoutMs && options.timeoutMs > 0) {
       timer = setTimeout(() => {
         child.kill("SIGTERM");
+        const escalateAfterMs = Math.min(2000, Math.max(50, Math.floor(options.timeoutMs! / 2)));
+        const killTimer = setTimeout(() => {
+          if (!child.killed) child.kill("SIGKILL");
+        }, escalateAfterMs);
+        killTimer.unref?.();
         reject(
           new CommandError(`Command ${bin} timed out after ${options.timeoutMs}ms`, {
             stdout: stdoutBuffer,

@@ -105,8 +105,69 @@ for await (const event of stream) {
 
 - **Adapter**: per-provider launch metadata (`bin`, `args`, `env`) plus install/auth checks. Built-in adapters live in `use-local-agent/adapters`.
 - **`LocalAgent`**: a single ACP subprocess. Multiple sessions, multiple turns. Implements `Symbol.asyncDispose`.
-- **`Session`**: a conversation context with its own history. Resume via `agent.loadSession({ sessionId, cwd })`.
-- **`AgentEvent`**: the public event union. `text-delta`, `thinking-delta`, `tool-call`, `tool-call-update`, `plan`, `permission-request`, `config-options`, `usage`, `finish`, plus `raw` for forward-compat with new ACP updates.
+- **`Session`**: a conversation context with its own history. Resume via `agent.loadSession({ sessionId, cwd })`, `agent.loadSessionStreaming(...)` (replay-aware), `agent.resumeSession(...)`, or `agent.closeSession(...)` when the agent advertises the matching capability.
+- **`AgentEvent`**: the public event union. `text-delta`, `thinking-delta`, `tool-call`, `tool-call-update`, `plan`, `permission-request`, `config-options`, `available-commands`, `mode-changed`, `session-info`, `usage`, `finish`, `raw`.
+
+## Reliability features
+
+`use-local-agent` targets the latest ACP TypeScript SDK (`@agentclientprotocol/sdk@^0.20.0`) so it inherits these upstream reliability fixes: clean transport-failure handling (#103), ndjson decoder flush (#119), no spurious unhandled rejection (#122), notification/response ordering (#130), private-keyword cross-copy compatibility (#127), stable `closeSession`/`resumeSession` (#132).
+
+On top of those, the wrapper itself adds:
+
+- **Spawn race detection** — fails fast as `AgentSpawnError` when the child binary cannot be launched, before initialize times out.
+- **Initialize fast-fail** — if the subprocess exits before responding to `initialize`, you get `AgentConnectionClosedError` (with stderr tail) instead of waiting `initializeTimeoutMs`.
+- **Stderr fatal gating** — auth/usage stderr patterns are only escalated _after_ `initialize` succeeds, eliminating boot-banner false positives.
+- **Inactivity watchdog** — pauses while a permission request is pending in stream mode so users can take their time.
+- **Buffered update cap** — drops oldest first when an agent emits >1024 buffered updates for a single session.
+- **`onTrace` hook** — observe inbound/outbound JSON-RPC and stderr without parsing logs.
+- **`disposeGraceMs`** — configurable SIGTERM→SIGKILL grace.
+- **`envFilter` hook** — scrub environment before passing to the child.
+
+## Slash commands
+
+```ts
+const stream = agent.prompt(sessionId, {
+  command: { name: "web", input: "agent client protocol" },
+});
+// → forwards `/web agent client protocol` as a text content block
+agent.commandsFor(sessionId); // currently advertised commands
+```
+
+## Working directories
+
+Pass `additionalDirectories: ["/workspace/sub-pkg"]` to `createSession` /
+`loadSession` / `resumeSession` to expand the session's filesystem scope when
+the agent advertises `sessionCapabilities.additionalDirectories`.
+
+## Listing sessions
+
+```ts
+for await (const info of agent.streamAllSessions({ cwd: process.cwd() })) {
+  console.log(info.sessionId, info.title);
+}
+```
+
+## Trace context
+
+Pass `traceContext: () => ({ traceparent, tracestate, baggage })` to
+`LocalAgent.connect`. Only the W3C-reserved keys are forwarded into request
+`_meta` for compatibility with OpenTelemetry and MCP tooling.
+
+## Auth retry
+
+```ts
+const agent = await LocalAgent.connect("claude", {
+  onAuthRequired: async (methods) => {
+    const choice = await pickAuthMethod(methods);
+    return choice?.id;
+  },
+});
+```
+
+When `session/new` returns `auth_required` (-32000), the hook is invoked.
+Returning a method id triggers `authenticate` then a single retry of
+`session/new`. Returning `undefined` preserves the original
+`AgentUnauthenticatedError`.
 
 ## API
 

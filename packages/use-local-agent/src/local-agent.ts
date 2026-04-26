@@ -19,6 +19,7 @@ import {
   AUTH_FAILURE_PATTERNS,
   DEFAULT_INACTIVITY_TIMEOUT_MS,
   DEFAULT_INITIALIZE_TIMEOUT_MS,
+  MAX_BUFFERED_UPDATES_PER_SESSION,
   PACKAGE_NAME,
   PACKAGE_TITLE,
   PACKAGE_VERSION,
@@ -53,6 +54,7 @@ import type {
   PendingPermission,
   PromptInput,
   SessionId,
+  SlashCommandInput,
   TurnResult,
   UsageReport,
 } from "./types";
@@ -67,6 +69,21 @@ export interface ClientDispatcher {
   onPermissionRequest: (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
   onReadTextFile?: (params: schema.ReadTextFileRequest) => Promise<schema.ReadTextFileResponse>;
   onWriteTextFile?: (params: schema.WriteTextFileRequest) => Promise<schema.WriteTextFileResponse>;
+  onCreateTerminal?: (
+    params: schema.CreateTerminalRequest,
+  ) => Promise<schema.CreateTerminalResponse>;
+  onTerminalOutput?: (
+    params: schema.TerminalOutputRequest,
+  ) => Promise<schema.TerminalOutputResponse>;
+  onReleaseTerminal?: (
+    params: schema.ReleaseTerminalRequest,
+  ) => Promise<schema.ReleaseTerminalResponse | void>;
+  onWaitForTerminalExit?: (
+    params: schema.WaitForTerminalExitRequest,
+  ) => Promise<schema.WaitForTerminalExitResponse>;
+  onKillTerminal?: (
+    params: schema.KillTerminalRequest,
+  ) => Promise<schema.KillTerminalResponse | void>;
 }
 
 export interface LocalAgentClientInfo {
@@ -80,6 +97,18 @@ export interface FileSystemHandlers {
   writeTextFile?(params: schema.WriteTextFileRequest): Promise<schema.WriteTextFileResponse>;
 }
 
+export interface TerminalHandlers {
+  createTerminal(params: schema.CreateTerminalRequest): Promise<schema.CreateTerminalResponse>;
+  terminalOutput(params: schema.TerminalOutputRequest): Promise<schema.TerminalOutputResponse>;
+  releaseTerminal(
+    params: schema.ReleaseTerminalRequest,
+  ): Promise<schema.ReleaseTerminalResponse | void>;
+  waitForTerminalExit(
+    params: schema.WaitForTerminalExitRequest,
+  ): Promise<schema.WaitForTerminalExitResponse>;
+  killTerminal(params: schema.KillTerminalRequest): Promise<schema.KillTerminalResponse | void>;
+}
+
 export interface LocalAgentConnectOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
@@ -90,9 +119,19 @@ export interface LocalAgentConnectOptions {
   readonly systemPrompt?: string;
   readonly clientInfo?: LocalAgentClientInfo;
   readonly fileSystem?: FileSystemHandlers;
+  readonly terminal?: TerminalHandlers;
+  readonly traceContext?: () => Record<string, string>;
+  readonly onAuthRequired?: (methods: readonly schema.AuthMethod[]) => Promise<string | undefined>;
   readonly clock?: Clock;
   readonly onStderr?: (line: string) => void;
   readonly stderrTailLimit?: number;
+  readonly disposeGraceMs?: number;
+  readonly onTrace?: (direction: "out" | "in" | "stderr", payload: unknown) => void;
+  readonly envFilter?: (env: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
+  readonly stderrFatalPatterns?: {
+    readonly auth?: ReadonlyArray<string>;
+    readonly usage?: ReadonlyArray<string>;
+  };
 }
 
 interface SessionState {
@@ -103,6 +142,7 @@ interface SessionState {
   readonly systemPrompt?: string;
   pendingConfigOptions?: readonly SessionConfigOption[];
   modeState?: SessionModeState;
+  availableCommands?: readonly schema.AvailableCommand[];
   activeStream: ActiveStreamState | undefined;
   pendingPermissions: Set<PendingPermissionInternal>;
   inFlightToolCalls: Map<string, { tool: string }>;
@@ -137,9 +177,15 @@ const matchesAny = (line: string, patterns: ReadonlyArray<string>): boolean => {
 };
 
 const toContentBlocks = (prompt: PromptInput["prompt"]): ContentBlock[] => {
+  if (prompt === undefined) return [];
   if (typeof prompt === "string") return [{ type: "text", text: prompt }];
   return [...prompt];
 };
+
+const formatSlashCommand = (command: SlashCommandInput): string =>
+  command.input && command.input.length > 0
+    ? `/${command.name} ${command.input}`
+    : `/${command.name}`;
 
 const PERMISSION_MODE_PATTERN = /invalid permissions\.defaultmode/i;
 
@@ -160,6 +206,8 @@ export class LocalAgent {
   #defaultMcpServers: readonly McpServer[];
   #defaultSystemPrompt?: string;
   #inactivityTimeoutMs: number;
+  #traceContext?: () => Record<string, string>;
+  #onAuthRequired?: (methods: readonly schema.AuthMethod[]) => Promise<string | undefined>;
   #clock: Clock;
   #sessions = new Map<SessionId, SessionState>();
   #pendingUpdates = new Map<string, SessionNotification[]>();
@@ -188,6 +236,8 @@ export class LocalAgent {
     this.#defaultMcpServers = options.mcpServers ?? [];
     this.#defaultSystemPrompt = options.systemPrompt;
     this.#inactivityTimeoutMs = options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
+    if (options.traceContext) this.#traceContext = options.traceContext;
+    if (options.onAuthRequired) this.#onAuthRequired = options.onAuthRequired;
     this.#clock = options.clock ?? realClock;
     const policy: PermissionPolicy = options.permission ?? "auto-allow";
     this.#permissionStream = policy === "stream";
@@ -208,19 +258,29 @@ export class LocalAgent {
     const { dispatcher, clientCapabilities, clientInfo, onFatalError, fatalErrorListeners } =
       LocalAgent.#buildDispatcher(options);
 
+    const stderrFatalEnabled = { value: false };
+
+    const authPatterns: ReadonlyArray<string> =
+      options.stderrFatalPatterns?.auth ?? AUTH_FAILURE_PATTERNS;
+    const usagePatterns: ReadonlyArray<string> =
+      options.stderrFatalPatterns?.usage ?? USAGE_LIMIT_PATTERNS;
     const connectionResult = await connect(adapter, {
       stderrTailLimit: options.stderrTailLimit,
       extraEnv: options.env,
+      ...(options.disposeGraceMs !== undefined ? { disposeGraceMs: options.disposeGraceMs } : {}),
+      ...(options.onTrace ? { onTrace: options.onTrace } : {}),
+      ...(options.envFilter ? { envFilter: options.envFilter } : {}),
       onStderr: (line) => {
         options.onStderr?.(line);
-        if (matchesAny(line, AUTH_FAILURE_PATTERNS)) {
+        if (!stderrFatalEnabled.value) return;
+        if (matchesAny(line, authPatterns)) {
           onFatalError(
             new AgentUnauthenticatedError(
               adapter.id,
               `${adapter.displayName} reported authentication failure: ${line}`,
             ),
           );
-        } else if (matchesAny(line, USAGE_LIMIT_PATTERNS)) {
+        } else if (matchesAny(line, usagePatterns)) {
           onFatalError(new AgentUsageLimitError(adapter.id, line));
         }
       },
@@ -229,16 +289,25 @@ export class LocalAgent {
         requestPermission: async (request) => dispatcher.onPermissionRequest(request),
         ...(dispatcher.onReadTextFile ? { readTextFile: dispatcher.onReadTextFile } : {}),
         ...(dispatcher.onWriteTextFile ? { writeTextFile: dispatcher.onWriteTextFile } : {}),
+        ...(dispatcher.onCreateTerminal ? { createTerminal: dispatcher.onCreateTerminal } : {}),
+        ...(dispatcher.onTerminalOutput ? { terminalOutput: dispatcher.onTerminalOutput } : {}),
+        ...(dispatcher.onReleaseTerminal ? { releaseTerminal: dispatcher.onReleaseTerminal } : {}),
+        ...(dispatcher.onWaitForTerminalExit
+          ? { waitForTerminalExit: dispatcher.onWaitForTerminalExit }
+          : {}),
+        ...(dispatcher.onKillTerminal ? { killTerminal: dispatcher.onKillTerminal } : {}),
       },
     });
 
-    return LocalAgent.fromConnectResult(connectionResult, {
+    const localAgent = await LocalAgent.fromConnectResult(connectionResult, {
       options,
       dispatcher,
       clientCapabilities,
       clientInfo,
       fatalErrorListeners,
     });
+    stderrFatalEnabled.value = true;
+    return localAgent;
   }
 
   static buildDispatcher(options: LocalAgentConnectOptions): {
@@ -267,19 +336,38 @@ export class LocalAgent {
     const initializeTimeoutMs = init.options.initializeTimeoutMs ?? DEFAULT_INITIALIZE_TIMEOUT_MS;
 
     let initResponse: InitializeResponse;
+    let processExited: { exitCode: number | null; signal: NodeJS.Signals | null } | undefined;
+    void connectionResult.closed.then((exit) => {
+      processExited = exit;
+    });
     try {
+      const initPromise = connectionResult.connection.initialize({
+        protocolVersion: ACP_PROTOCOL_VERSION,
+        clientCapabilities: init.clientCapabilities,
+        clientInfo: init.clientInfo,
+      });
       initResponse = await raceTimeout(
-        connectionResult.connection.initialize({
-          protocolVersion: ACP_PROTOCOL_VERSION,
-          clientCapabilities: init.clientCapabilities,
-          clientInfo: init.clientInfo,
-        }),
+        initPromise,
         initializeTimeoutMs,
         () => new AgentInitTimeoutError(adapterId, initializeTimeoutMs),
       );
     } catch (cause) {
+      if (processExited === undefined) {
+        await Promise.race([
+          connectionResult.closed,
+          new Promise((resolveSleep) => setTimeout(resolveSleep, 50)),
+        ]);
+      }
       await connectionResult.dispose();
       if (cause instanceof AgentInitTimeoutError) throw cause;
+      if (processExited !== undefined) {
+        throw new AgentConnectionClosedError(
+          adapterId,
+          processExited.exitCode,
+          processExited.signal,
+          connectionResult.stderrTail(),
+        );
+      }
       throw new AgentInitError(adapterId, cause);
     }
 
@@ -321,6 +409,7 @@ export class LocalAgent {
     fatalErrorListeners: Set<(error: AgentUnauthenticatedError | AgentUsageLimitError) => void>;
   } {
     const fs = options.fileSystem;
+    const term = options.terminal;
     const clientCapabilities: schema.ClientCapabilities = {
       ...(fs?.readTextFile || fs?.writeTextFile
         ? {
@@ -330,6 +419,7 @@ export class LocalAgent {
             },
           }
         : {}),
+      ...(term ? { terminal: true } : {}),
     };
     const clientInfo: LocalAgentClientInfo = options.clientInfo ?? {
       name: PACKAGE_NAME,
@@ -342,6 +432,11 @@ export class LocalAgent {
       onPermissionRequest: async () => ({ outcome: { outcome: "cancelled" } }),
       onReadTextFile: fs?.readTextFile?.bind(fs),
       onWriteTextFile: fs?.writeTextFile?.bind(fs),
+      onCreateTerminal: term?.createTerminal?.bind(term),
+      onTerminalOutput: term?.terminalOutput?.bind(term),
+      onReleaseTerminal: term?.releaseTerminal?.bind(term),
+      onWaitForTerminalExit: term?.waitForTerminalExit?.bind(term),
+      onKillTerminal: term?.killTerminal?.bind(term),
     };
 
     const fatalErrorListeners = new Set<
@@ -375,12 +470,30 @@ export class LocalAgent {
     const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
     const systemPrompt = input.systemPrompt ?? this.#defaultSystemPrompt;
     const meta = this.#buildSessionMeta(input.meta, systemPrompt);
+    const additionalDirectories = this.#validateAdditionalDirectories(input.additionalDirectories);
+    const newSessionRequest = {
+      cwd,
+      mcpServers: [...mcpServers],
+      ...(additionalDirectories ? { additionalDirectories: [...additionalDirectories] } : {}),
+      ...(meta ? { _meta: meta } : {}),
+    };
     try {
-      const response = await this.#connection.connection.newSession({
-        cwd,
-        mcpServers: [...mcpServers],
-        ...(meta ? { _meta: meta } : {}),
-      });
+      let response;
+      try {
+        response = await this.#connection.connection.newSession(newSessionRequest);
+      } catch (initialCause) {
+        if (this.#onAuthRequired && isAuthRequiredJsonRpcError(initialCause)) {
+          const methodId = await this.#onAuthRequired(this.authMethods);
+          if (methodId !== undefined) {
+            await this.authenticate(methodId);
+            response = await this.#connection.connection.newSession(newSessionRequest);
+          } else {
+            throw initialCause;
+          }
+        } else {
+          throw initialCause;
+        }
+      }
       const sessionId = response.sessionId as SessionId;
       const state: SessionState = {
         id: sessionId,
@@ -412,11 +525,13 @@ export class LocalAgent {
     const cwd = input.cwd ?? this.#defaultCwd;
     const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
     const systemPrompt = input.systemPrompt ?? this.#defaultSystemPrompt;
+    const additionalDirectories = this.#validateAdditionalDirectories(input.additionalDirectories);
     try {
       await this.#connection.connection.loadSession({
         sessionId: input.sessionId,
         cwd,
         mcpServers: [...mcpServers],
+        ...(additionalDirectories ? { additionalDirectories: [...additionalDirectories] } : {}),
       });
       const state: SessionState = {
         id: input.sessionId,
@@ -435,12 +550,99 @@ export class LocalAgent {
     }
   }
 
-  async listSessions(): Promise<schema.ListSessionsResponse> {
+  loadSessionStreaming(input: LoadSessionInput): {
+    readonly sessionId: SessionId;
+    readonly replay: AsyncIterable<AgentEvent>;
+    readonly completion: Promise<void>;
+  } {
+    this.#assertOpen();
+    if (!this.agentCapabilities.loadSession) {
+      throw new CapabilityNotSupportedError(this.id, "loadSession");
+    }
+    const cwd = input.cwd ?? this.#defaultCwd;
+    const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
+    const systemPrompt = input.systemPrompt ?? this.#defaultSystemPrompt;
+    const additionalDirectories = this.#validateAdditionalDirectories(input.additionalDirectories);
+
+    const events = new AsyncQueue<AgentEvent>();
+    const activeStream: ActiveStreamState = {
+      events,
+      textBuffer: "",
+      thinkingBuffer: "",
+      lastActivityAt: this.#clock.now(),
+      cancelled: false,
+    };
+    const state: SessionState = {
+      id: input.sessionId,
+      cwd,
+      mcpServers,
+      meta: input.meta,
+      systemPrompt,
+      activeStream,
+      pendingPermissions: new Set(),
+      inFlightToolCalls: new Map(),
+    };
+    this.#sessions.set(input.sessionId, state);
+
+    const buffered = this.#pendingUpdates.get(input.sessionId);
+    if (buffered) {
+      this.#pendingUpdates.delete(input.sessionId);
+      for (const notification of buffered) {
+        this.#emitFromUpdate(state, activeStream, notification.update);
+      }
+    }
+
+    const completion = (async (): Promise<void> => {
+      try {
+        await this.#connection.connection.loadSession({
+          sessionId: input.sessionId,
+          cwd,
+          mcpServers: [...mcpServers],
+          ...(additionalDirectories ? { additionalDirectories: [...additionalDirectories] } : {}),
+        });
+        events.end();
+      } catch (cause) {
+        const mapped = this.#mapSessionError(cause, "load");
+        events.fail(mapped);
+        this.#sessions.delete(input.sessionId);
+        throw mapped;
+      } finally {
+        state.activeStream = undefined;
+      }
+    })();
+
+    return {
+      sessionId: input.sessionId,
+      replay: { [Symbol.asyncIterator]: () => events[Symbol.asyncIterator]() },
+      completion,
+    };
+  }
+
+  async listSessions(
+    input: { readonly cwd?: string; readonly cursor?: string } = {},
+  ): Promise<schema.ListSessionsResponse> {
     this.#assertOpen();
     if (!this.agentCapabilities.sessionCapabilities?.list) {
       throw new CapabilityNotSupportedError(this.id, "sessionCapabilities.list");
     }
-    return this.#connection.connection.listSessions({});
+    return this.#connection.connection.listSessions({
+      ...(input.cwd ? { cwd: input.cwd } : {}),
+      ...(input.cursor ? { cursor: input.cursor } : {}),
+    });
+  }
+
+  async *streamAllSessions(
+    input: { readonly cwd?: string } = {},
+  ): AsyncIterable<schema.SessionInfo> {
+    let cursor: string | undefined;
+    do {
+      const response = await this.listSessions({
+        ...(input.cwd ? { cwd: input.cwd } : {}),
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const session of response.sessions) yield session;
+      cursor = response.nextCursor ?? undefined;
+    } while (cursor);
   }
 
   async resumeSession(input: LoadSessionInput): Promise<SessionId> {
@@ -450,11 +652,13 @@ export class LocalAgent {
     }
     const cwd = input.cwd ?? this.#defaultCwd;
     const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
+    const additionalDirectories = this.#validateAdditionalDirectories(input.additionalDirectories);
     try {
-      await this.#connection.connection.unstable_resumeSession({
+      await this.#connection.connection.resumeSession({
         sessionId: input.sessionId,
         cwd,
         mcpServers: [...mcpServers],
+        ...(additionalDirectories ? { additionalDirectories: [...additionalDirectories] } : {}),
       });
       const state: SessionState = {
         id: input.sessionId,
@@ -481,11 +685,23 @@ export class LocalAgent {
     const state = this.#sessions.get(sessionId);
     if (state) this.#cleanupSession(state, undefined);
     try {
-      await this.#connection.connection.unstable_closeSession({ sessionId });
+      await this.#connection.connection.closeSession({ sessionId });
     } finally {
       this.#sessions.delete(sessionId);
       this.#pendingUpdates.delete(sessionId);
     }
+  }
+
+  commandsFor(sessionId: SessionId): readonly schema.AvailableCommand[] {
+    return this.#sessions.get(sessionId)?.availableCommands ?? [];
+  }
+
+  modeStateFor(sessionId: SessionId): SessionModeState | undefined {
+    return this.#sessions.get(sessionId)?.modeState;
+  }
+
+  configOptionsFor(sessionId: SessionId): readonly SessionConfigOption[] {
+    return this.#sessions.get(sessionId)?.pendingConfigOptions ?? [];
   }
 
   async setMode(sessionId: SessionId, modeId: string): Promise<void> {
@@ -560,7 +776,8 @@ export class LocalAgent {
     const systemPrompt = input.systemPrompt ?? state.systemPrompt;
     let promptBlocks: ContentBlock[];
     try {
-      promptBlocks = this.#buildPromptBlocks(input.prompt, systemPrompt);
+      const baseBlocks = this.#applySlashCommand(input, state);
+      promptBlocks = this.#buildPromptBlocks(baseBlocks, systemPrompt);
       this.#validatePromptCapabilities(promptBlocks);
     } catch (validationError) {
       events.fail(validationError);
@@ -583,10 +800,11 @@ export class LocalAgent {
             ),
           );
         }
+        const promptMeta = this.#buildRequestMeta(input.meta);
         const promptPromise = this.#connection.connection.prompt({
           sessionId,
           prompt: promptBlocks,
-          ...(input.meta ? { _meta: input.meta } : {}),
+          ...(promptMeta ? { _meta: promptMeta } : {}),
         });
         const forcePromise = new Promise<never>((_, rejectForce) => {
           activeStream.forceFail = rejectForce;
@@ -768,6 +986,9 @@ export class LocalAgent {
         respond,
         cancel,
       };
+      if (state.activeStream) {
+        state.activeStream.lastActivityAt = this.#clock.now();
+      }
       state.activeStream?.events.push({ type: "permission-request", request: pending });
     });
   }
@@ -776,18 +997,23 @@ export class LocalAgent {
     const sessionId = notification.sessionId as SessionId;
     const state = this.#sessions.get(sessionId);
     if (!state) {
-      const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
-      buffered.push(notification);
-      this.#pendingUpdates.set(notification.sessionId, buffered);
+      this.#bufferUpdate(notification);
       return;
     }
     if (!state.activeStream) {
-      const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
-      buffered.push(notification);
-      this.#pendingUpdates.set(notification.sessionId, buffered);
+      this.#bufferUpdate(notification);
       return;
     }
     this.#emitFromUpdate(state, state.activeStream, notification.update);
+  }
+
+  #bufferUpdate(notification: SessionNotification): void {
+    const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
+    buffered.push(notification);
+    while (buffered.length > MAX_BUFFERED_UPDATES_PER_SESSION) {
+      buffered.shift();
+    }
+    this.#pendingUpdates.set(notification.sessionId, buffered);
   }
 
   #emitFromUpdate(state: SessionState, active: ActiveStreamState, update: SessionUpdate): void {
@@ -858,10 +1084,17 @@ export class LocalAgent {
         return;
       }
       case "available_commands_update": {
+        state.availableCommands = update.availableCommands;
         active.events.push({ type: "available-commands", commands: update.availableCommands });
         return;
       }
       case "current_mode_update": {
+        if (state.modeState) {
+          state.modeState = {
+            ...state.modeState,
+            currentModeId: update.currentModeId,
+          };
+        }
         active.events.push({ type: "mode-changed", modeId: update.currentModeId });
         return;
       }
@@ -893,6 +1126,11 @@ export class LocalAgent {
     if (this.#inactivityTimeoutMs <= 0) return;
     const tick = (): void => {
       if (active !== state.activeStream) return;
+      if (state.pendingPermissions.size > 0) {
+        active.lastActivityAt = this.#clock.now();
+        active.inactivityTimer = this.#clock.setTimeout(tick, this.#inactivityTimeoutMs);
+        return;
+      }
       const elapsed = this.#clock.now() - active.lastActivityAt;
       if (elapsed >= this.#inactivityTimeoutMs) {
         this.#cleanupSession(state, new AgentInactivityError(this.id, state.id, elapsed));
@@ -950,16 +1188,37 @@ export class LocalAgent {
   }
 
   #buildPromptBlocks(
-    prompt: PromptInput["prompt"],
+    blocks: readonly ContentBlock[],
     systemPrompt: string | undefined,
   ): ContentBlock[] {
-    const blocks = toContentBlocks(prompt);
-    if (!systemPrompt || this.id === "claude") return blocks;
-    if (blocks.length > 0 && blocks[0].type === "text") {
-      const first = blocks[0];
-      return [{ type: "text", text: `${systemPrompt}\n\n${first.text}` }, ...blocks.slice(1)];
+    const copy = [...blocks];
+    if (!systemPrompt || this.id === "claude") return copy;
+    if (copy.length > 0 && copy[0].type === "text") {
+      const first = copy[0];
+      return [{ type: "text", text: `${systemPrompt}\n\n${first.text}` }, ...copy.slice(1)];
     }
-    return [{ type: "text", text: systemPrompt }, ...blocks];
+    return [{ type: "text", text: systemPrompt }, ...copy];
+  }
+
+  #applySlashCommand(input: PromptInput, state: SessionState): readonly ContentBlock[] {
+    const blocks = toContentBlocks(input.prompt);
+    if (!input.command) return blocks;
+    if (state.availableCommands && state.availableCommands.length > 0) {
+      const known = state.availableCommands.some((command) => command.name === input.command!.name);
+      if (!known) {
+        throw new AgentStreamError(
+          this.id,
+          `Slash command "${input.command.name}" is not advertised by ${this.displayName}`,
+        );
+      }
+    }
+    const commandText = formatSlashCommand(input.command);
+    if (blocks.length === 0) return [{ type: "text", text: commandText }];
+    if (blocks[0].type === "text") {
+      const first = blocks[0];
+      return [{ type: "text", text: `${commandText} ${first.text}` }, ...blocks.slice(1)];
+    }
+    return [{ type: "text", text: commandText }, ...blocks];
   }
 
   #validatePromptCapabilities(blocks: ReadonlyArray<ContentBlock>): void {
@@ -981,6 +1240,21 @@ export class LocalAgent {
     }
   }
 
+  #validateAdditionalDirectories(
+    dirs: readonly string[] | undefined,
+  ): readonly string[] | undefined {
+    if (!dirs || dirs.length === 0) return undefined;
+    if (!this.agentCapabilities.sessionCapabilities?.additionalDirectories) {
+      throw new CapabilityNotSupportedError(this.id, "sessionCapabilities.additionalDirectories");
+    }
+    for (const dir of dirs) {
+      if (!dir.startsWith("/") && !/^[a-zA-Z]:[\\/]/.test(dir)) {
+        throw new AgentStreamError(this.id, `additionalDirectories must be absolute paths: ${dir}`);
+      }
+    }
+    return dirs;
+  }
+
   #validateMcpServers(servers: readonly McpServer[]): readonly McpServer[] {
     const mcpCaps = this.agentCapabilities.mcpCapabilities ?? {};
     for (const server of servers) {
@@ -999,12 +1273,37 @@ export class LocalAgent {
     meta: Record<string, unknown> | undefined,
     systemPrompt: string | undefined,
   ): Record<string, unknown> | undefined {
-    if (!systemPrompt && !meta) return undefined;
-    if (!systemPrompt) return meta;
-    if (this.id === "claude") {
-      return { ...(meta ?? {}), systemPrompt };
+    let result: Record<string, unknown> | undefined = meta ? { ...meta } : undefined;
+    if (systemPrompt && this.id === "claude") {
+      result = { ...(result ?? {}), systemPrompt };
     }
-    return meta;
+    const trace = this.#collectTraceContext();
+    if (trace) {
+      result = { ...(result ?? {}), ...trace };
+    }
+    return result;
+  }
+
+  #buildRequestMeta(
+    meta: Record<string, unknown> | undefined,
+  ): Record<string, unknown> | undefined {
+    const trace = this.#collectTraceContext();
+    if (!meta && !trace) return undefined;
+    return { ...(meta ?? {}), ...(trace ?? {}) };
+  }
+
+  #collectTraceContext(): Record<string, string> | undefined {
+    if (!this.#traceContext) return undefined;
+    try {
+      const ctx = this.#traceContext();
+      const entries = Object.entries(ctx).filter(([key]) =>
+        ["traceparent", "tracestate", "baggage"].includes(key),
+      );
+      if (entries.length === 0) return undefined;
+      return Object.fromEntries(entries);
+    } catch {
+      return undefined;
+    }
   }
 }
 

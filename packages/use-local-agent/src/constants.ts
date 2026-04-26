@@ -10,6 +10,8 @@ export const DEFAULT_DISPOSE_GRACE_MS = 2_000;
 export const DEFAULT_STDERR_TAIL_LIMIT_BYTES = 8 * 1024;
 export const STDERR_TAIL_PREVIEW_BYTES = 500;
 
+export const MAX_BUFFERED_UPDATES_PER_SESSION = 1024;
+
 export const PACKAGE_NAME = "use-local-agent";
 export const PACKAGE_VERSION = "0.0.0";
 export const PACKAGE_TITLE = "Use Local Agent";

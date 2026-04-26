@@ -47,10 +47,10 @@ export interface MockAgentHandlers {
     request: LoadSessionRequest,
     conn: AgentSideConnection,
   ) => LoadSessionResponse | Promise<LoadSessionResponse>;
-  unstable_resumeSession?: (
+  resumeSession?: (
     request: ResumeSessionRequest,
   ) => ResumeSessionResponse | Promise<ResumeSessionResponse>;
-  unstable_closeSession?: (
+  closeSession?: (
     request: CloseSessionRequest,
   ) => CloseSessionResponse | Promise<CloseSessionResponse>;
   unstable_forkSession?: (
@@ -128,16 +128,16 @@ class MockAcpAgent implements Agent {
     return {};
   }
 
-  async unstable_resumeSession(request: ResumeSessionRequest): Promise<ResumeSessionResponse> {
-    if (this.handlers.unstable_resumeSession) {
-      return this.handlers.unstable_resumeSession(request);
+  async resumeSession(request: ResumeSessionRequest): Promise<ResumeSessionResponse> {
+    if (this.handlers.resumeSession) {
+      return this.handlers.resumeSession(request);
     }
     return {};
   }
 
-  async unstable_closeSession(request: CloseSessionRequest): Promise<CloseSessionResponse> {
-    if (this.handlers.unstable_closeSession) {
-      return this.handlers.unstable_closeSession(request);
+  async closeSession(request: CloseSessionRequest): Promise<CloseSessionResponse> {
+    if (this.handlers.closeSession) {
+      return this.handlers.closeSession(request);
     }
     return {};
   }
@@ -227,6 +227,13 @@ export const connectMockAgent = async (
       requestPermission: async (request) => dispatcher.onPermissionRequest(request),
       ...(dispatcher.onReadTextFile ? { readTextFile: dispatcher.onReadTextFile } : {}),
       ...(dispatcher.onWriteTextFile ? { writeTextFile: dispatcher.onWriteTextFile } : {}),
+      ...(dispatcher.onCreateTerminal ? { createTerminal: dispatcher.onCreateTerminal } : {}),
+      ...(dispatcher.onTerminalOutput ? { terminalOutput: dispatcher.onTerminalOutput } : {}),
+      ...(dispatcher.onReleaseTerminal ? { releaseTerminal: dispatcher.onReleaseTerminal } : {}),
+      ...(dispatcher.onWaitForTerminalExit
+        ? { waitForTerminalExit: dispatcher.onWaitForTerminalExit }
+        : {}),
+      ...(dispatcher.onKillTerminal ? { killTerminal: dispatcher.onKillTerminal } : {}),
     }),
     ndJsonStream(clientToAgent.writable, agentToClient.readable),
   );
@@ -264,5 +271,52 @@ export const connectMockAgent = async (
     close: async () => {
       await localAgent.close();
     },
+  };
+};
+
+/**
+ * Returns an `AgentAdapter` whose `resolve()` always points at a binary that
+ * does not exist, so spawning it raises ENOENT. Useful for asserting that
+ * `LocalAgent.connect` surfaces `AgentSpawnError` cleanly without leaking
+ * unhandled rejections.
+ */
+export const withSpawnFailure = (
+  id: string = "missing",
+): {
+  readonly id: string;
+  readonly displayName: string;
+  resolve(): Promise<{
+    readonly bin: string;
+    readonly args: readonly string[];
+    readonly env: Readonly<Record<string, string>>;
+  }>;
+} => ({
+  id,
+  displayName: `Missing Adapter (${id})`,
+  resolve: async () => ({
+    bin: "/this/path/does/not/exist/intentionally-missing-binary-zzz",
+    args: [],
+    env: {},
+  }),
+});
+
+/**
+ * Drives a mock agent prompt handler that emits a session/update notification
+ * and returns a response in the same microtask, exercising the SDK's
+ * notification/response ordering guarantee (PR #130). Returns the prompt
+ * handler that callers can pass to `connectMockAgent`.
+ */
+export const withSdkOutOfOrderRace = (chunks: readonly string[]): MockAgentHandlers["prompt"] => {
+  return async (request: PromptRequest, conn: AgentSideConnection): Promise<PromptResponse> => {
+    for (const chunk of chunks) {
+      await conn.sessionUpdate({
+        sessionId: request.sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: chunk },
+        },
+      });
+    }
+    return { stopReason: "end_turn" };
   };
 };
