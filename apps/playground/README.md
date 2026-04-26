@@ -17,7 +17,7 @@ connects to a deterministic local agent fixture (`src/echo-agent.mjs`).
 `@agentclientprotocol/sdk`. It exists for two reasons:
 
 1. To provide a real subprocess for the Playwright e2e tests in
-   `tests/spawn.node.spec.ts` to drive — exercising the entire
+   `tests/spawn.node.spec.ts` to drive, exercising the entire
    stdio / NDJSON pipeline.
 2. To let the browser playground talk to a real ACP agent without requiring
    a heavy LLM-backed CLI.
@@ -94,10 +94,10 @@ Paths must be absolute; relative paths throw `AgentStreamError`.
 
 ## Tests
 
-- `tests/spawn.node.spec.ts` — real-subprocess e2e against `echo-agent.mjs`
+- `tests/spawn.node.spec.ts`: real-subprocess e2e against `echo-agent.mjs`
   (covers initialize, streaming, tool calls, usage, auth_required,
   cancellation, mid-stream crashes).
-- `tests/playground.browser.spec.ts` — full browser flow over WebSocket.
+- `tests/playground.browser.spec.ts`: full browser flow over WebSocket.
 
 Run:
 

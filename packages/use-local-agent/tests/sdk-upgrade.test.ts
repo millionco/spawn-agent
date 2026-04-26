@@ -7,7 +7,7 @@ describe("SDK 0.20 reliability fixes proxy through use-local-agent", () => {
     const session = await connectMockAgent({
       newSession: () => ({ sessionId: "s1" }),
       prompt: async (request, conn) => {
-        // Emit chunks then return — simulates the SDK 0.19.2 race fix
+        // Emit chunks then return; simulates the SDK 0.19.2 race fix
         // where notifications enqueued during a response handler must
         // run AFTER the response handler completes.
         await conn.sessionUpdate({

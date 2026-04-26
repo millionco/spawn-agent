@@ -7,7 +7,7 @@ An API for accessing any locally-installed coding agent
 
 How? `use-local-agent` is a [Vercel AI SDK](https://ai-sdk.dev) provider that spawns Claude Code, Codex, Cursor, GitHub Copilot, Gemini, OpenCode, Factory Droid, or Pi as a subprocess and streams prompts, tool calls, and permissions over the [Agent Client Protocol](https://agentclientprotocol.com).
 
-You bring the prompt — your user's existing CLI does the work. No API keys, no hosted billing, no rate limits beyond what their agent already enforces.
+You bring the prompt. Your user's existing CLI does the work. No API keys, no hosted billing, no rate limits beyond what their agent already enforces.
 
 ## Install
 
@@ -15,7 +15,7 @@ You bring the prompt — your user's existing CLI does the work. No API keys, no
 npm install use-local-agent ai
 ```
 
-`use-local-agent` is a [Vercel AI SDK](https://ai-sdk.dev) provider, so it works alongside the `ai` package (`^6.0.0`). The user also needs the actual agent CLI installed locally — e.g. `npm install -g @anthropic-ai/claude-code` for Claude, or `brew install codex` for Codex. Native ACP CLIs (Cursor, Copilot, Gemini, OpenCode, Droid, Pi) work out of the box; Claude Code and Codex need a small ACP shim:
+`use-local-agent` is a [Vercel AI SDK](https://ai-sdk.dev) provider, so it works alongside the `ai` package (`^6.0.0`). The user also needs the actual agent CLI installed locally (e.g. `npm install -g @anthropic-ai/claude-code` for Claude, or `brew install codex` for Codex). Native ACP CLIs (Cursor, Copilot, Gemini, OpenCode, Droid, Pi) work out of the box; Claude Code and Codex need a small ACP shim:
 
 ```bash
 npm install @agentclientprotocol/claude-agent-acp   # Claude Code
@@ -55,7 +55,7 @@ const { text, finishReason } = await generateText({
 });
 ```
 
-The provider implements `LanguageModelV3` so every AI SDK feature works — message arrays, abort signals, `includeRawChunks`, multi-modal user input (image / audio file parts), reasoning content, and tool-call streaming.
+The provider implements `LanguageModelV3` so every AI SDK feature works: message arrays, abort signals, `includeRawChunks`, multi-modal user input (image / audio file parts), reasoning content, and tool-call streaming.
 
 ## Configuration
 
@@ -90,7 +90,7 @@ streamText({ model: provider("codex"), prompt: "..." });
 
 ## MCP servers
 
-Give the agent extra tools by wiring up MCP servers — the agent calls them internally and the results flow back through `streamText` as `tool-call` parts:
+Give the agent extra tools by wiring up MCP servers. The agent calls them internally and the results flow back through `streamText` as `tool-call` parts:
 
 ```ts
 import { streamText } from "ai";
@@ -179,7 +179,7 @@ streamText({ model: localAgent.fromAdapter(myAgent), prompt: "..." });
 
 ## Advanced: stateful sessions, permissions, slash commands
 
-When you need ACP semantics that don't fit a single `streamText` call — multi-turn sessions on one subprocess, human-in-the-loop permission gating, slash commands, session resume, terminal handlers — drop down to the `LocalAgent` API:
+When you need ACP semantics that don't fit a single `streamText` call (multi-turn sessions on one subprocess, human-in-the-loop permission gating, slash commands, session resume, terminal handlers), drop down to the `LocalAgent` API:
 
 ```ts
 import { LocalAgent } from "use-local-agent";
@@ -216,7 +216,7 @@ for await (const info of agent.streamAllSessions({ cwd: process.cwd() })) {
 
 ## Reliability
 
-`use-local-agent` is built for unattended production use — long-lived servers spawning hundreds of agent turns. The wrapper hardens every subprocess interaction:
+`use-local-agent` is built for unattended production use: long-lived servers spawning hundreds of agent turns. The wrapper hardens every subprocess interaction:
 
 - Spawn race detection, initialize fast-fail (no waiting full timeout when a child crashes early), real SIGKILL escalation on dispose.
 - Bounded buffers everywhere (pre-prompt notifications, stderr line buffer, `runCommand` stdout/stderr) so a misbehaving agent can't OOM the host.
