@@ -93,6 +93,13 @@ export interface LocalAgentConnectOptions {
   readonly clock?: Clock;
   readonly onStderr?: (line: string) => void;
   readonly stderrTailLimit?: number;
+  readonly disposeGraceMs?: number;
+  readonly onTrace?: (direction: "out" | "in" | "stderr", payload: unknown) => void;
+  readonly envFilter?: (env: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
+  readonly stderrFatalPatterns?: {
+    readonly auth?: ReadonlyArray<string>;
+    readonly usage?: ReadonlyArray<string>;
+  };
 }
 
 interface SessionState {
@@ -208,19 +215,29 @@ export class LocalAgent {
     const { dispatcher, clientCapabilities, clientInfo, onFatalError, fatalErrorListeners } =
       LocalAgent.#buildDispatcher(options);
 
+    const stderrFatalEnabled = { value: false };
+
+    const authPatterns: ReadonlyArray<string> =
+      options.stderrFatalPatterns?.auth ?? AUTH_FAILURE_PATTERNS;
+    const usagePatterns: ReadonlyArray<string> =
+      options.stderrFatalPatterns?.usage ?? USAGE_LIMIT_PATTERNS;
     const connectionResult = await connect(adapter, {
       stderrTailLimit: options.stderrTailLimit,
       extraEnv: options.env,
+      ...(options.disposeGraceMs !== undefined ? { disposeGraceMs: options.disposeGraceMs } : {}),
+      ...(options.onTrace ? { onTrace: options.onTrace } : {}),
+      ...(options.envFilter ? { envFilter: options.envFilter } : {}),
       onStderr: (line) => {
         options.onStderr?.(line);
-        if (matchesAny(line, AUTH_FAILURE_PATTERNS)) {
+        if (!stderrFatalEnabled.value) return;
+        if (matchesAny(line, authPatterns)) {
           onFatalError(
             new AgentUnauthenticatedError(
               adapter.id,
               `${adapter.displayName} reported authentication failure: ${line}`,
             ),
           );
-        } else if (matchesAny(line, USAGE_LIMIT_PATTERNS)) {
+        } else if (matchesAny(line, usagePatterns)) {
           onFatalError(new AgentUsageLimitError(adapter.id, line));
         }
       },
@@ -232,13 +249,15 @@ export class LocalAgent {
       },
     });
 
-    return LocalAgent.fromConnectResult(connectionResult, {
+    const localAgent = await LocalAgent.fromConnectResult(connectionResult, {
       options,
       dispatcher,
       clientCapabilities,
       clientInfo,
       fatalErrorListeners,
     });
+    stderrFatalEnabled.value = true;
+    return localAgent;
   }
 
   static buildDispatcher(options: LocalAgentConnectOptions): {
@@ -267,19 +286,38 @@ export class LocalAgent {
     const initializeTimeoutMs = init.options.initializeTimeoutMs ?? DEFAULT_INITIALIZE_TIMEOUT_MS;
 
     let initResponse: InitializeResponse;
+    let processExited: { exitCode: number | null; signal: NodeJS.Signals | null } | undefined;
+    void connectionResult.closed.then((exit) => {
+      processExited = exit;
+    });
     try {
+      const initPromise = connectionResult.connection.initialize({
+        protocolVersion: ACP_PROTOCOL_VERSION,
+        clientCapabilities: init.clientCapabilities,
+        clientInfo: init.clientInfo,
+      });
       initResponse = await raceTimeout(
-        connectionResult.connection.initialize({
-          protocolVersion: ACP_PROTOCOL_VERSION,
-          clientCapabilities: init.clientCapabilities,
-          clientInfo: init.clientInfo,
-        }),
+        initPromise,
         initializeTimeoutMs,
         () => new AgentInitTimeoutError(adapterId, initializeTimeoutMs),
       );
     } catch (cause) {
+      if (processExited === undefined) {
+        await Promise.race([
+          connectionResult.closed,
+          new Promise((resolveSleep) => setTimeout(resolveSleep, 50)),
+        ]);
+      }
       await connectionResult.dispose();
       if (cause instanceof AgentInitTimeoutError) throw cause;
+      if (processExited !== undefined) {
+        throw new AgentConnectionClosedError(
+          adapterId,
+          processExited.exitCode,
+          processExited.signal,
+          connectionResult.stderrTail(),
+        );
+      }
       throw new AgentInitError(adapterId, cause);
     }
 

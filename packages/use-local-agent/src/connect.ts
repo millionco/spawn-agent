@@ -1,10 +1,12 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { Readable } from "node:stream";
-import type { Client } from "@agentclientprotocol/sdk";
+import type { AnyMessage, Client } from "@agentclientprotocol/sdk";
 import { ClientSideConnection, ndJsonStream } from "@agentclientprotocol/sdk";
 import type { AgentAdapter } from "./adapter";
 import { DEFAULT_DISPOSE_GRACE_MS, DEFAULT_STDERR_TAIL_LIMIT_BYTES } from "./constants";
 import { AgentSpawnError } from "./errors";
+
+export type TraceDirection = "out" | "in" | "stderr";
 
 export interface ConnectOptions {
   readonly client: Client;
@@ -12,6 +14,9 @@ export interface ConnectOptions {
   readonly onExit?: (exitCode: number | null, signal: NodeJS.Signals | null) => void;
   readonly extraEnv?: NodeJS.ProcessEnv;
   readonly stderrTailLimit?: number;
+  readonly disposeGraceMs?: number;
+  readonly onTrace?: (direction: TraceDirection, payload: unknown) => void;
+  readonly envFilter?: (env: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
 }
 
 export interface ConnectResult {
@@ -29,11 +34,12 @@ export const connect = async (
   options: ConnectOptions,
 ): Promise<ConnectResult> => {
   const resolved = await adapter.resolve();
-  const env: NodeJS.ProcessEnv = {
+  const mergedEnv: NodeJS.ProcessEnv = {
     ...process.env,
     ...resolved.env,
     ...options.extraEnv,
   };
+  const env = options.envFilter ? options.envFilter(mergedEnv) : mergedEnv;
 
   let child: ChildProcessWithoutNullStreams;
   try {
@@ -44,6 +50,8 @@ export const connect = async (
   } catch (cause) {
     throw new AgentSpawnError(adapter.id, cause);
   }
+
+  await waitForSpawnOrError(child, adapter.id);
 
   const stderrLimit = options.stderrTailLimit ?? DEFAULT_STDERR_TAIL_LIMIT_BYTES;
   let stderrTail = "";
@@ -59,6 +67,7 @@ export const connect = async (
   child.stderr.on("data", (chunk: Buffer) => {
     const text = chunk.toString("utf8");
     appendStderrTail(text);
+    options.onTrace?.("stderr", text);
     if (!options.onStderr) return;
     stderrLineBuffer += text;
     let newlineIndex = stderrLineBuffer.indexOf("\n");
@@ -102,15 +111,17 @@ export const connect = async (
       }),
   });
 
-  const stream = ndJsonStream(childStdinWritable, childStdoutWebStream);
+  const baseStream = ndJsonStream(childStdinWritable, childStdoutWebStream);
+  const stream = options.onTrace ? wrapStreamWithTrace(baseStream, options.onTrace) : baseStream;
   const connection = new ClientSideConnection(() => options.client, stream);
 
+  const disposeGraceMs = options.disposeGraceMs ?? DEFAULT_DISPOSE_GRACE_MS;
   const dispose = async (): Promise<void> => {
     if (!child.killed) {
       child.kill("SIGTERM");
       const killTimer = setTimeout(() => {
         if (!child.killed) child.kill("SIGKILL");
-      }, DEFAULT_DISPOSE_GRACE_MS);
+      }, disposeGraceMs);
       try {
         await closed;
       } finally {
@@ -128,4 +139,67 @@ export const connect = async (
     stderrTail: () => stderrTail,
     dispose,
   };
+};
+
+const waitForSpawnOrError = (
+  child: ChildProcessWithoutNullStreams,
+  adapterId: string,
+): Promise<void> =>
+  new Promise<void>((resolveSpawn, rejectSpawn) => {
+    const onSpawn = (): void => {
+      child.removeListener("error", onError);
+      resolveSpawn();
+    };
+    const onError = (error: Error): void => {
+      child.removeListener("spawn", onSpawn);
+      rejectSpawn(new AgentSpawnError(adapterId, error));
+    };
+    child.once("spawn", onSpawn);
+    child.once("error", onError);
+  });
+
+const wrapStreamWithTrace = (
+  base: { writable: WritableStream<AnyMessage>; readable: ReadableStream<AnyMessage> },
+  onTrace: (direction: TraceDirection, payload: unknown) => void,
+): { writable: WritableStream<AnyMessage>; readable: ReadableStream<AnyMessage> } => {
+  const tracedReadable = base.readable.pipeThrough(
+    new TransformStream<AnyMessage, AnyMessage>({
+      transform(message, controller) {
+        try {
+          onTrace("in", message);
+        } catch {}
+        controller.enqueue(message);
+      },
+    }),
+  );
+  const tracedWritable = new WritableStream<AnyMessage>({
+    async write(message) {
+      try {
+        onTrace("out", message);
+      } catch {}
+      const writer = base.writable.getWriter();
+      try {
+        await writer.write(message);
+      } finally {
+        writer.releaseLock();
+      }
+    },
+    async close() {
+      const writer = base.writable.getWriter();
+      try {
+        await writer.close();
+      } finally {
+        writer.releaseLock();
+      }
+    },
+    async abort(reason) {
+      const writer = base.writable.getWriter();
+      try {
+        await writer.abort(reason);
+      } finally {
+        writer.releaseLock();
+      }
+    },
+  });
+  return { writable: tracedWritable, readable: tracedReadable };
 };
