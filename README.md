@@ -12,8 +12,10 @@ You bring the prompt — your user's existing CLI does the work. No API keys, no
 ## Install
 
 ```bash
-npm install use-local-agent ai
+npm install use-local-agent
 ```
+
+`use-local-agent` re-exports `streamText`, `generateText`, `streamObject`, and `generateObject` from the [Vercel AI SDK](https://ai-sdk.dev), so you don't need to install `ai` separately. (If you already depend on `ai` directly, that works too — they're the same functions.)
 
 The user also needs the actual agent CLI installed locally — e.g. `npm install -g @anthropic-ai/claude-code` for Claude, or `brew install codex` for Codex. Native ACP CLIs (Cursor, Copilot, Gemini, OpenCode, Droid, Pi) work out of the box; Claude Code and Codex need a small ACP shim:
 
@@ -24,11 +26,8 @@ npm install @zed-industries/codex-acp                # Codex
 
 ## Usage
 
-Drop the model into `streamText` / `generateText` like any other AI SDK provider:
-
 ```ts
-import { streamText } from "ai";
-import { localAgent } from "use-local-agent";
+import { streamText, localAgent } from "use-local-agent";
 
 const { textStream } = streamText({
   model: localAgent("claude"),
@@ -40,26 +39,37 @@ for await (const chunk of textStream) {
 }
 ```
 
-Or non-streaming:
+Or non-streaming, with options passed inline at the call site:
 
 ```ts
-import { generateText } from "ai";
-import { localAgent } from "use-local-agent";
+import { generateText, localAgent } from "use-local-agent";
 
 const { text, finishReason } = await generateText({
-  model: localAgent("codex"),
+  model: localAgent("codex", {
+    cwd: "/Users/me/project",
+    permission: "auto-allow",
+    inactivityTimeoutMs: 5 * 60 * 1000,
+    onTrace: (direction, payload) => console.log(direction, payload),
+  }),
   prompt: "Summarize README.md in three bullets",
 });
 ```
 
 The provider implements `LanguageModelV3` so every AI SDK feature works — message arrays, abort signals, `includeRawChunks`, multi-modal user input (image / audio file parts), reasoning content, and tool-call streaming.
 
-## Configuration
-
-Pass settings as the second argument, or build a pre-configured provider:
+If you'd rather not get `ai` from us — e.g. you already have a pinned version — import it yourself; nothing about the model changes:
 
 ```ts
-import { createLocalAgentProvider } from "use-local-agent";
+import { streamText } from "ai";
+import { localAgent } from "use-local-agent";
+```
+
+## Configuration
+
+Pass settings as the second argument, or build a pre-configured provider for repeated use:
+
+```ts
+import { streamText, createLocalAgentProvider } from "use-local-agent";
 
 const provider = createLocalAgentProvider({
   cwd: process.cwd(),
@@ -89,6 +99,8 @@ streamText({ model: provider("codex"), prompt: "..." });
 Give the agent extra tools by wiring up MCP servers — the agent calls them internally and the results flow back through `streamText` as `tool-call` parts:
 
 ```ts
+import { streamText, localAgent } from "use-local-agent";
+
 streamText({
   model: localAgent("claude", {
     mcpServers: [
@@ -109,6 +121,8 @@ streamText({
 Image and audio parts in the AI SDK prompt are forwarded to ACP as `image` / `audio` content blocks (when the agent advertises the matching `promptCapabilities`):
 
 ```ts
+import { streamText, localAgent } from "use-local-agent";
+
 streamText({
   model: localAgent("claude"),
   messages: [
@@ -150,7 +164,7 @@ console.log(detectAvailableAgents().map(toAgentDisplayName));
 Wire up any ACP-speaking subprocess that isn't built in:
 
 ```ts
-import { localAgent } from "use-local-agent";
+import { streamText, localAgent } from "use-local-agent";
 import type { AgentAdapter } from "use-local-agent";
 
 const myAgent: AgentAdapter = {

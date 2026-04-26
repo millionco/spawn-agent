@@ -39,7 +39,8 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "^0.20.0",
     "@ai-sdk/provider": "^3.0.8",
-    "@ai-sdk/provider-utils": "^4.0.23"
+    "@ai-sdk/provider-utils": "^4.0.23",
+    "ai": "^6.0.168"
   },
   "devDependencies": {
     "@types/node": "^22.19.17",

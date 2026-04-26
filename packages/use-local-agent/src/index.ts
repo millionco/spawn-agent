@@ -17,6 +17,25 @@ export {
   type LocalAgentProviderSettings,
 } from "./ai-sdk";
 
+/**
+ * Re-exports from the [Vercel AI SDK](https://ai-sdk.dev) so callers don't
+ * have to install `ai` separately.
+ *
+ * If you already depend on `ai` directly, importing from `"ai"` works
+ * identically — these are just pass-throughs.
+ *
+ * @example
+ * ```ts
+ * import { streamText, localAgent } from "use-local-agent";
+ *
+ * const { textStream } = streamText({
+ *   model: localAgent("claude"),
+ *   prompt: "Refactor src/auth.ts",
+ * });
+ * ```
+ */
+export { streamText, generateText, generateObject, streamObject } from "ai";
+
 export type { AgentAdapter, AdapterFactoryOptions, ResolvedAdapter } from "./adapter";
 
 export { autoAllow, autoAllowOnce, autoReject, type PermissionPolicy } from "./permission";
