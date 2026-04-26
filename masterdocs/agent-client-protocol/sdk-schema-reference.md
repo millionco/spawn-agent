@@ -12,35 +12,35 @@ Snapshot studied:
 
 ## Canonical artifacts
 
-| Artifact | Upstream path | Use |
-| --- | --- | --- |
-| Stable JSON Schema | `schema/schema.json` | Wire shape validation and SDK generation. |
-| Unstable JSON Schema | `schema/schema.unstable.json` | Feature-flagged draft shapes. Do not treat as stable. |
-| Stable metadata | `schema/meta.json` | Latest protocol version and method name inventory. |
-| Unstable metadata | `schema/meta.unstable.json` | Method inventory including feature-gated methods. |
-| Rust source schema | `src/*.rs` | Human-readable canonical definitions, defaults, docs, serde behavior. |
-| Generated protocol docs | `docs/protocol/schema.mdx` | Rendered schema reference for stable spec. |
-| Generated draft docs | `docs/protocol/draft/schema.mdx` | Rendered unstable schema reference. |
+| Artifact                | Upstream path                    | Use                                                                   |
+| ----------------------- | -------------------------------- | --------------------------------------------------------------------- |
+| Stable JSON Schema      | `schema/schema.json`             | Wire shape validation and SDK generation.                             |
+| Unstable JSON Schema    | `schema/schema.unstable.json`    | Feature-flagged draft shapes. Do not treat as stable.                 |
+| Stable metadata         | `schema/meta.json`               | Latest protocol version and method name inventory.                    |
+| Unstable metadata       | `schema/meta.unstable.json`      | Method inventory including feature-gated methods.                     |
+| Rust source schema      | `src/*.rs`                       | Human-readable canonical definitions, defaults, docs, serde behavior. |
+| Generated protocol docs | `docs/protocol/schema.mdx`       | Rendered schema reference for stable spec.                            |
+| Generated draft docs    | `docs/protocol/draft/schema.mdx` | Rendered unstable schema reference.                                   |
 
 ## Source file map
 
-| Path | What to inspect |
-| --- | --- |
-| `src/lib.rs` | Crate exports, `SessionId`, transport-agnostic framing overview. |
-| `src/rpc.rs` | JSON-RPC message envelopes, request ids, notifications, responses. |
-| `src/version.rs` | `ProtocolVersion`, stable `LATEST`, string-version fallback. |
-| `src/agent.rs` | Agent-side method types, capabilities, auth, sessions, prompt, MCP, providers, config, modes. |
-| `src/client.rs` | Client-side methods, session updates, permissions, filesystem, terminal, capabilities. |
-| `src/content.rs` | Content blocks, resource links, embedded resources, annotations. |
-| `src/tool_call.rs` | Tool calls, updates, statuses, tool content, diffs, locations. |
-| `src/plan.rs` | Plan update shape and replacement semantics. |
-| `src/error.rs` | JSON-RPC and ACP-specific error codes. |
-| `src/ext.rs` | `_meta`, extension request/response/notification types. |
-| `src/serde_util.rs` | `MaybeUndefined`, optional builder traits, resilient deserialization. |
-| `src/protocol_level.rs` | Unstable `$/cancel_request`. |
-| `src/elicitation.rs` | Unstable form/URL elicitation. |
-| `src/nes.rs` | Unstable Next Edit Suggestions. |
-| `src/bin/generate.rs` | Schema/meta/docs generation pipeline. |
+| Path                    | What to inspect                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| `src/lib.rs`            | Crate exports, `SessionId`, transport-agnostic framing overview.                              |
+| `src/rpc.rs`            | JSON-RPC message envelopes, request ids, notifications, responses.                            |
+| `src/version.rs`        | `ProtocolVersion`, stable `LATEST`, string-version fallback.                                  |
+| `src/agent.rs`          | Agent-side method types, capabilities, auth, sessions, prompt, MCP, providers, config, modes. |
+| `src/client.rs`         | Client-side methods, session updates, permissions, filesystem, terminal, capabilities.        |
+| `src/content.rs`        | Content blocks, resource links, embedded resources, annotations.                              |
+| `src/tool_call.rs`      | Tool calls, updates, statuses, tool content, diffs, locations.                                |
+| `src/plan.rs`           | Plan update shape and replacement semantics.                                                  |
+| `src/error.rs`          | JSON-RPC and ACP-specific error codes.                                                        |
+| `src/ext.rs`            | `_meta`, extension request/response/notification types.                                       |
+| `src/serde_util.rs`     | `MaybeUndefined`, optional builder traits, resilient deserialization.                         |
+| `src/protocol_level.rs` | Unstable `$/cancel_request`.                                                                  |
+| `src/elicitation.rs`    | Unstable form/URL elicitation.                                                                |
+| `src/nes.rs`            | Unstable Next Edit Suggestions.                                                               |
+| `src/bin/generate.rs`   | Schema/meta/docs generation pipeline.                                                         |
 
 ## Schema generation
 

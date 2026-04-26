@@ -33,17 +33,17 @@ defined by ACP.
 
 ## Error codes
 
-| Code | Name | Stability | Meaning |
-| --- | --- | --- | --- |
-| `-32700` | Parse error | JSON-RPC | Invalid JSON was received. |
-| `-32600` | Invalid request | JSON-RPC | The JSON is not a valid request object. |
-| `-32601` | Method not found | JSON-RPC | The method does not exist or is unavailable. |
-| `-32602` | Invalid params | JSON-RPC | Parameters are invalid. |
-| `-32603` | Internal error | JSON-RPC | Implementation-defined internal error. |
-| `-32800` | Request cancelled | Unstable | Generic request cancellation via `$/cancel_request`. |
-| `-32000` | Authentication required | ACP stable | Agent requires auth before operation, typically before `session/new`. |
-| `-32002` | Resource not found | ACP stable | A resource, such as a file, was not found. |
-| `-32042` | URL elicitation required | Unstable | Agent needs URL-based elicitation before it can continue. |
+| Code     | Name                     | Stability  | Meaning                                                               |
+| -------- | ------------------------ | ---------- | --------------------------------------------------------------------- |
+| `-32700` | Parse error              | JSON-RPC   | Invalid JSON was received.                                            |
+| `-32600` | Invalid request          | JSON-RPC   | The JSON is not a valid request object.                               |
+| `-32601` | Method not found         | JSON-RPC   | The method does not exist or is unavailable.                          |
+| `-32602` | Invalid params           | JSON-RPC   | Parameters are invalid.                                               |
+| `-32603` | Internal error           | JSON-RPC   | Implementation-defined internal error.                                |
+| `-32800` | Request cancelled        | Unstable   | Generic request cancellation via `$/cancel_request`.                  |
+| `-32000` | Authentication required  | ACP stable | Agent requires auth before operation, typically before `session/new`. |
+| `-32002` | Resource not found       | ACP stable | A resource, such as a file, was not found.                            |
+| `-32042` | URL elicitation required | Unstable   | Agent needs URL-based elicitation before it can continue.             |
 
 Unknown numeric codes are preserved as `Other(i32)` by the Rust schema SDK.
 
@@ -109,11 +109,11 @@ Implications:
 
 `MaybeUndefined<T>` models three states:
 
-| State | Wire meaning | Update meaning |
-| --- | --- | --- |
-| `Undefined` | Key absent | Do not change existing value. |
-| `Null` | Key present as `null` | Clear existing value. |
-| `Value(T)` | Key present with value | Replace existing value. |
+| State       | Wire meaning           | Update meaning                |
+| ----------- | ---------------------- | ----------------------------- |
+| `Undefined` | Key absent             | Do not change existing value. |
+| `Null`      | Key present as `null`  | Clear existing value.         |
+| `Value(T)`  | Key present with value | Replace existing value.       |
 
 This is used for partial updates such as `SessionInfoUpdate.title` and
 `SessionInfoUpdate.updatedAt`.
@@ -141,4 +141,3 @@ Correct dispatch strategy:
 - Deserialize the response result according to that method.
 - Do not deserialize an arbitrary `{}` into a broad untagged response enum and
   assume the first matching variant is semantically correct.
-

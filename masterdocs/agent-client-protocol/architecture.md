@@ -92,14 +92,14 @@ This repository is a TypeScript client-side wrapper around local ACP agents.
 
 Concept mapping:
 
-| ACP concept | `use-local-agent` concept | Source |
-| --- | --- | --- |
-| Agent subprocess | Adapter resolution and connection | [`packages/use-local-agent/src/adapter.ts`](../../packages/use-local-agent/src/adapter.ts), [`connect.ts`](../../packages/use-local-agent/src/connect.ts) |
-| Client-side ACP wrapper | `LocalAgent` | [`local-agent.ts`](../../packages/use-local-agent/src/local-agent.ts) |
-| Session ID | Branded `SessionId` string | [`types.ts`](../../packages/use-local-agent/src/types.ts) |
-| Prompt turn stream | `AgentStream` and `AgentEvent` | [`types.ts`](../../packages/use-local-agent/src/types.ts) |
-| Permission handling | `PermissionPolicy`, `PendingPermission` | [`permission.ts`](../../packages/use-local-agent/src/permission.ts), [`types.ts`](../../packages/use-local-agent/src/types.ts) |
-| Agent launch variants | Built-in adapters for Claude, Codex, Cursor, Gemini, etc. | [`packages/use-local-agent/src/adapters`](../../packages/use-local-agent/src/adapters) |
+| ACP concept             | `use-local-agent` concept                                 | Source                                                                                                                                                    |
+| ----------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent subprocess        | Adapter resolution and connection                         | [`packages/use-local-agent/src/adapter.ts`](../../packages/use-local-agent/src/adapter.ts), [`connect.ts`](../../packages/use-local-agent/src/connect.ts) |
+| Client-side ACP wrapper | `LocalAgent`                                              | [`local-agent.ts`](../../packages/use-local-agent/src/local-agent.ts)                                                                                     |
+| Session ID              | Branded `SessionId` string                                | [`types.ts`](../../packages/use-local-agent/src/types.ts)                                                                                                 |
+| Prompt turn stream      | `AgentStream` and `AgentEvent`                            | [`types.ts`](../../packages/use-local-agent/src/types.ts)                                                                                                 |
+| Permission handling     | `PermissionPolicy`, `PendingPermission`                   | [`permission.ts`](../../packages/use-local-agent/src/permission.ts), [`types.ts`](../../packages/use-local-agent/src/types.ts)                            |
+| Agent launch variants   | Built-in adapters for Claude, Codex, Cursor, Gemini, etc. | [`packages/use-local-agent/src/adapters`](../../packages/use-local-agent/src/adapters)                                                                    |
 
 `LocalAgent.connect` is the high-level entry point. It resolves an adapter, launches/connects to an ACP-compatible command, initializes the protocol, records capabilities, and installs dispatcher handlers for updates and permission requests.
 
@@ -118,4 +118,3 @@ References:
 3. **Transport and protocol are separate.** A subprocess crash is not a JSON-RPC error. A JSON-RPC error is not necessarily a process failure.
 4. **Sessions are durable protocol objects.** Treat `sessionId` as the primary routing key for updates, permissions, filesystem access, terminal access, and cancellation.
 5. **The schema is intentionally forward-compatible.** Unknown values, extension methods, `_meta`, and tolerant deserialization are core to ecosystem evolution.
-

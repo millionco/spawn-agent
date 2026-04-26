@@ -24,28 +24,28 @@ The client should adapt its UI and request behavior to the returned capabilities
 
 ## Agent Capabilities
 
-| Capability | Wire Field | Meaning |
-| --- | --- | --- |
-| Load session | `loadSession` | Agent supports `session/load`. This remains top-level and is expected to be unified later. |
-| Prompt content | `promptCapabilities` | Enables optional prompt content beyond baseline text/resource links. |
-| MCP transports | `mcpCapabilities` | Enables HTTP and SSE MCP transports. Stdio MCP is baseline. |
-| Sessions | `sessionCapabilities` | Optional session list/resume/close and unstable additional directories/fork. |
-| Auth/logout | `auth` | Unstable logout capability. |
-| Providers | `providers` | Unstable LLM provider configuration methods. |
-| NES | `nes` | Unstable next-edit suggestions. |
-| Position encoding | `positionEncoding` | Unstable NES position encoding chosen from the client list. |
+| Capability        | Wire Field            | Meaning                                                                                    |
+| ----------------- | --------------------- | ------------------------------------------------------------------------------------------ |
+| Load session      | `loadSession`         | Agent supports `session/load`. This remains top-level and is expected to be unified later. |
+| Prompt content    | `promptCapabilities`  | Enables optional prompt content beyond baseline text/resource links.                       |
+| MCP transports    | `mcpCapabilities`     | Enables HTTP and SSE MCP transports. Stdio MCP is baseline.                                |
+| Sessions          | `sessionCapabilities` | Optional session list/resume/close and unstable additional directories/fork.               |
+| Auth/logout       | `auth`                | Unstable logout capability.                                                                |
+| Providers         | `providers`           | Unstable LLM provider configuration methods.                                               |
+| NES               | `nes`                 | Unstable next-edit suggestions.                                                            |
+| Position encoding | `positionEncoding`    | Unstable NES position encoding chosen from the client list.                                |
 
 ## Client Capabilities
 
-| Capability | Wire Field | Meaning |
-| --- | --- | --- |
-| File read | `fs.readTextFile` | Agent may call `fs/read_text_file`. |
-| File write | `fs.writeTextFile` | Agent may call `fs/write_text_file`. |
-| Terminal | `terminal` | Agent may call all `terminal/*` methods. There is no per-method split. |
-| Auth | `auth.terminal` | Unstable: client can support terminal auth methods. |
-| Elicitation | `elicitation.form`, `elicitation.url` | Unstable: client can collect structured or URL-based user input. |
-| NES | `nes` | Unstable: client supports NES client-side features. |
-| Position encodings | `positionEncodings` | Unstable: encodings in preference order. |
+| Capability         | Wire Field                            | Meaning                                                                |
+| ------------------ | ------------------------------------- | ---------------------------------------------------------------------- |
+| File read          | `fs.readTextFile`                     | Agent may call `fs/read_text_file`.                                    |
+| File write         | `fs.writeTextFile`                    | Agent may call `fs/write_text_file`.                                   |
+| Terminal           | `terminal`                            | Agent may call all `terminal/*` methods. There is no per-method split. |
+| Auth               | `auth.terminal`                       | Unstable: client can support terminal auth methods.                    |
+| Elicitation        | `elicitation.form`, `elicitation.url` | Unstable: client can collect structured or URL-based user input.       |
+| NES                | `nes`                                 | Unstable: client supports NES client-side features.                    |
+| Position encodings | `positionEncodings`                   | Unstable: encodings in preference order.                               |
 
 ## Prompt Capabilities
 
@@ -74,13 +74,13 @@ MCP configuration is passed in session lifecycle requests such as `session/new`,
 
 ## Session Capabilities
 
-| Capability | Method/Field Enabled | Notes |
-| --- | --- | --- |
-| `list` | `session/list` | Pagination via `cursor`; optional `cwd` filter. |
-| `resume` | `session/resume` | Resumes without replaying previous messages. |
-| `close` | `session/close` | Must cancel active session work and release resources. |
-| `additionalDirectories` | `additionalDirectories` fields | Unstable; every path must be absolute. |
-| `fork` | `session/fork` | Unstable; creates a new independent session from an existing one. |
+| Capability              | Method/Field Enabled           | Notes                                                             |
+| ----------------------- | ------------------------------ | ----------------------------------------------------------------- |
+| `list`                  | `session/list`                 | Pagination via `cursor`; optional `cwd` filter.                   |
+| `resume`                | `session/resume`               | Resumes without replaying previous messages.                      |
+| `close`                 | `session/close`                | Must cancel active session work and release resources.            |
+| `additionalDirectories` | `additionalDirectories` fields | Unstable; every path must be absolute.                            |
+| `fork`                  | `session/fork`                 | Unstable; creates a new independent session from an existing one. |
 
 ## Authentication
 

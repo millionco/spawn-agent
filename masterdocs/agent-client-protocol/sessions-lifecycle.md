@@ -159,13 +159,13 @@ It is available only if `agentCapabilities.sessionCapabilities.close` is present
 
 `PromptResponse.stopReason` can be:
 
-| Stop reason | Meaning |
-| --- | --- |
-| `end_turn` | The turn ended successfully. |
-| `max_tokens` | The agent hit the maximum token budget. |
-| `max_turn_requests` | The agent hit the maximum number of allowed requests in the turn. |
-| `refusal` | The agent refused. UI should account for the rejected user prompt not being included next time. |
-| `cancelled` | The client cancelled via `session/cancel`. |
+| Stop reason         | Meaning                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `end_turn`          | The turn ended successfully.                                                                    |
+| `max_tokens`        | The agent hit the maximum token budget.                                                         |
+| `max_turn_requests` | The agent hit the maximum number of allowed requests in the turn.                               |
+| `refusal`           | The agent refused. UI should account for the rejected user prompt not being included next time. |
+| `cancelled`         | The client cancelled via `session/cancel`.                                                      |
 
 Unstable additions:
 
@@ -285,16 +285,16 @@ Workspace scope:
 
 ## Lifecycle quick reference
 
-| Need | Method | Capability gate |
-| --- | --- | --- |
-| Start a new session | `session/new` | Baseline |
-| Continue with history replay | `session/load` | `loadSession` |
-| Continue without replay | `session/resume` | `sessionCapabilities.resume` |
-| Enumerate sessions | `session/list` | `sessionCapabilities.list` |
-| Close and free resources | `session/close` | `sessionCapabilities.close` |
-| Cancel active prompt turn | `session/cancel` | Baseline |
-| Switch mode | `session/set_mode` | Modes advertised in session response |
-| Set config option | `session/set_config_option` | Config options advertised |
+| Need                         | Method                      | Capability gate                      |
+| ---------------------------- | --------------------------- | ------------------------------------ |
+| Start a new session          | `session/new`               | Baseline                             |
+| Continue with history replay | `session/load`              | `loadSession`                        |
+| Continue without replay      | `session/resume`            | `sessionCapabilities.resume`         |
+| Enumerate sessions           | `session/list`              | `sessionCapabilities.list`           |
+| Close and free resources     | `session/close`             | `sessionCapabilities.close`          |
+| Cancel active prompt turn    | `session/cancel`            | Baseline                             |
+| Switch mode                  | `session/set_mode`          | Modes advertised in session response |
+| Set config option            | `session/set_config_option` | Config options advertised            |
 
 ## References
 

@@ -10,19 +10,19 @@ Primary references:
 
 ## Method inventory
 
-| Method | Direction | Stable? | Capability gate | Summary |
-| --- | --- | --- | --- | --- |
-| `session/update` | agent -> client notification | Stable | Baseline | Streams prompt progress and session state. |
-| `session/request_permission` | agent -> client request | Stable | Baseline permission interaction | Requests user authorization for a tool call. |
-| `fs/read_text_file` | agent -> client request | Stable | `clientCapabilities.fs.readTextFile` | Reads text from an absolute path. |
-| `fs/write_text_file` | agent -> client request | Stable | `clientCapabilities.fs.writeTextFile` | Writes text to an absolute path. |
-| `terminal/create` | agent -> client request | Stable | `clientCapabilities.terminal` | Starts a command in a client-managed terminal. |
-| `terminal/output` | agent -> client request | Stable | `clientCapabilities.terminal` | Reads current terminal output and optional exit status. |
-| `terminal/wait_for_exit` | agent -> client request | Stable | `clientCapabilities.terminal` | Waits until the terminal command exits. |
-| `terminal/kill` | agent -> client request | Stable | `clientCapabilities.terminal` | Terminates the command but keeps the terminal id usable. |
-| `terminal/release` | agent -> client request | Stable | `clientCapabilities.terminal` | Frees terminal resources and invalidates the id. |
-| `elicitation/create` | agent -> client request | Unstable | `unstable_elicitation` + client capabilities | Requests structured user input. |
-| `elicitation/complete` | agent -> client notification | Unstable | `unstable_elicitation` | Signals URL elicitation completion. |
+| Method                       | Direction                    | Stable?  | Capability gate                              | Summary                                                  |
+| ---------------------------- | ---------------------------- | -------- | -------------------------------------------- | -------------------------------------------------------- |
+| `session/update`             | agent -> client notification | Stable   | Baseline                                     | Streams prompt progress and session state.               |
+| `session/request_permission` | agent -> client request      | Stable   | Baseline permission interaction              | Requests user authorization for a tool call.             |
+| `fs/read_text_file`          | agent -> client request      | Stable   | `clientCapabilities.fs.readTextFile`         | Reads text from an absolute path.                        |
+| `fs/write_text_file`         | agent -> client request      | Stable   | `clientCapabilities.fs.writeTextFile`        | Writes text to an absolute path.                         |
+| `terminal/create`            | agent -> client request      | Stable   | `clientCapabilities.terminal`                | Starts a command in a client-managed terminal.           |
+| `terminal/output`            | agent -> client request      | Stable   | `clientCapabilities.terminal`                | Reads current terminal output and optional exit status.  |
+| `terminal/wait_for_exit`     | agent -> client request      | Stable   | `clientCapabilities.terminal`                | Waits until the terminal command exits.                  |
+| `terminal/kill`              | agent -> client request      | Stable   | `clientCapabilities.terminal`                | Terminates the command but keeps the terminal id usable. |
+| `terminal/release`           | agent -> client request      | Stable   | `clientCapabilities.terminal`                | Frees terminal resources and invalidates the id.         |
+| `elicitation/create`         | agent -> client request      | Unstable | `unstable_elicitation` + client capabilities | Requests structured user input.                          |
+| `elicitation/complete`       | agent -> client notification | Unstable | `unstable_elicitation`                       | Signals URL elicitation completion.                      |
 
 ## `session/update`
 
@@ -30,19 +30,19 @@ Primary references:
 
 Important variants:
 
-| `sessionUpdate` | Meaning | Notes |
-| --- | --- | --- |
-| `user_message_chunk` | User message history chunk. | Common during `session/load` replay. |
-| `agent_message_chunk` | Agent-visible response text. | Clients usually append to the assistant response. |
-| `agent_thought_chunk` | Reasoning or thought text. | Display may be collapsed, hidden, or separated depending on product policy. |
-| `tool_call` | New tool call. | Full tool-call object with id/title/defaults. |
-| `tool_call_update` | Partial update to an existing tool call. | Collections replace previous values. |
-| `plan` | Full execution plan. | Replaces previous plan. |
-| `available_commands_update` | Slash/command inventory changed. | Command names and descriptions are agent-defined. |
-| `current_mode_update` | Current mode changed. | Mode ids come from session mode state. |
-| `config_option_update` | Config options changed. | Full option set and current values. |
-| `session_info_update` | Title/timestamp metadata changed. | Uses tri-state fields; `null` clears, absence leaves unchanged. |
-| `usage_update` | Context/cost update. | Unstable session usage feature. |
+| `sessionUpdate`             | Meaning                                  | Notes                                                                       |
+| --------------------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
+| `user_message_chunk`        | User message history chunk.              | Common during `session/load` replay.                                        |
+| `agent_message_chunk`       | Agent-visible response text.             | Clients usually append to the assistant response.                           |
+| `agent_thought_chunk`       | Reasoning or thought text.               | Display may be collapsed, hidden, or separated depending on product policy. |
+| `tool_call`                 | New tool call.                           | Full tool-call object with id/title/defaults.                               |
+| `tool_call_update`          | Partial update to an existing tool call. | Collections replace previous values.                                        |
+| `plan`                      | Full execution plan.                     | Replaces previous plan.                                                     |
+| `available_commands_update` | Slash/command inventory changed.         | Command names and descriptions are agent-defined.                           |
+| `current_mode_update`       | Current mode changed.                    | Mode ids come from session mode state.                                      |
+| `config_option_update`      | Config options changed.                  | Full option set and current values.                                         |
+| `session_info_update`       | Title/timestamp metadata changed.        | Uses tri-state fields; `null` clears, absence leaves unchanged.             |
+| `usage_update`              | Context/cost update.                     | Unstable session usage feature.                                             |
 
 Obligations and limitations:
 

@@ -400,4 +400,3 @@ When implementing an ACP agent:
 5. Respect prompt content capability boundaries.
 6. For cancellation, respond through the original prompt request, not through the cancel notification.
 7. Keep unstable features guarded and documented.
-

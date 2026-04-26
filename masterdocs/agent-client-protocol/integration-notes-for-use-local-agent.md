@@ -165,20 +165,20 @@ agent streams `session/update` notifications. `use-local-agent` converts those i
 
 Current mapping in `AgentEvent`:
 
-| ACP update | Public event |
-| --- | --- |
-| `agent_message_chunk` | `text-delta` |
-| `agent_thought_chunk` | `thinking-delta` |
-| `tool_call` | `tool-call` |
-| `tool_call_update` | `tool-call-update` or `tool-call-cancelled` |
-| `plan` | `plan` |
-| `config_option_update` | `config-options` |
-| `available_commands_update` | `available-commands` |
-| `current_mode_update` | `mode-changed` |
-| `session_info_update` | `session-info` |
-| `usage_update` | `usage` |
-| unknown/forward-compatible updates | `raw` |
-| prompt completion | `finish` |
+| ACP update                         | Public event                                |
+| ---------------------------------- | ------------------------------------------- |
+| `agent_message_chunk`              | `text-delta`                                |
+| `agent_thought_chunk`              | `thinking-delta`                            |
+| `tool_call`                        | `tool-call`                                 |
+| `tool_call_update`                 | `tool-call-update` or `tool-call-cancelled` |
+| `plan`                             | `plan`                                      |
+| `config_option_update`             | `config-options`                            |
+| `available_commands_update`        | `available-commands`                        |
+| `current_mode_update`              | `mode-changed`                              |
+| `session_info_update`              | `session-info`                              |
+| `usage_update`                     | `usage`                                     |
+| unknown/forward-compatible updates | `raw`                                       |
+| prompt completion                  | `finish`                                    |
 
 This mapping is intentionally forward-compatible: new ACP update variants can pass
 through as `raw` until the wrapper adds first-class events.
@@ -372,4 +372,3 @@ Upstream source:
 - Content/tooling: `src/content.rs`, `src/tool_call.rs`, `src/plan.rs`
 - Errors/resilience: `src/error.rs`, `src/serde_util.rs`
 - Extensions/version: `src/ext.rs`, `src/version.rs`
-

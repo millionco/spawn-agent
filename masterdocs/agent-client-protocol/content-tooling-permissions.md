@@ -17,13 +17,13 @@ References:
 
 `ContentBlock` is a tagged union with `type` as the discriminator.
 
-| Variant | Wire `type` | Prompt support | Notes |
-| --- | --- | --- | --- |
-| `Text` | `text` | Baseline: required | Text may be plain text or Markdown. Clients should render Markdown. |
-| `Image` | `image` | Requires `promptCapabilities.image` | Carries base64 `data`, `mimeType`, optional `uri`, annotations, and `_meta`. |
-| `Audio` | `audio` | Requires `promptCapabilities.audio` | Carries base64 `data`, `mimeType`, annotations, and `_meta`. |
-| `ResourceLink` | `resource_link` | Baseline: required | References a resource by URI plus display metadata. |
-| `Resource` | `resource` | Requires `promptCapabilities.embeddedContext` | Embeds full resource contents directly. Preferred when available. |
+| Variant        | Wire `type`     | Prompt support                                | Notes                                                                        |
+| -------------- | --------------- | --------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Text`         | `text`          | Baseline: required                            | Text may be plain text or Markdown. Clients should render Markdown.          |
+| `Image`        | `image`         | Requires `promptCapabilities.image`           | Carries base64 `data`, `mimeType`, optional `uri`, annotations, and `_meta`. |
+| `Audio`        | `audio`         | Requires `promptCapabilities.audio`           | Carries base64 `data`, `mimeType`, annotations, and `_meta`.                 |
+| `ResourceLink` | `resource_link` | Baseline: required                            | References a resource by URI plus display metadata.                          |
+| `Resource`     | `resource`      | Requires `promptCapabilities.embeddedContext` | Embeds full resource contents directly. Preferred when available.            |
 
 Embedded resources avoid extra round trips and allow the client to pass context from sources the agent may not be
 able to access directly. For example, a client can embed a selected unsaved buffer even if the agent can only read
@@ -56,17 +56,17 @@ Agents report tools through `session/update`:
 
 Key fields:
 
-| Field | Required | Notes |
-| --- | --- | --- |
-| `toolCallId` | Yes | Unique inside the session. |
-| `title` | Yes | Human-readable action title. |
-| `kind` | No | Defaults to `other`; omitted on the wire when default. |
-| `status` | No | Defaults to `pending`; omitted on the wire when default. |
-| `content` | No | Tool-produced display content. Defaults to empty list. |
-| `locations` | No | Files/lines touched or relevant. Defaults to empty list. |
-| `rawInput` | No | Raw model/tool input for diagnostics. |
-| `rawOutput` | No | Raw tool output for diagnostics. |
-| `_meta` | No | Reserved metadata. |
+| Field        | Required | Notes                                                    |
+| ------------ | -------- | -------------------------------------------------------- |
+| `toolCallId` | Yes      | Unique inside the session.                               |
+| `title`      | Yes      | Human-readable action title.                             |
+| `kind`       | No       | Defaults to `other`; omitted on the wire when default.   |
+| `status`     | No       | Defaults to `pending`; omitted on the wire when default. |
+| `content`    | No       | Tool-produced display content. Defaults to empty list.   |
+| `locations`  | No       | Files/lines touched or relevant. Defaults to empty list. |
+| `rawInput`   | No       | Raw model/tool input for diagnostics.                    |
+| `rawOutput`  | No       | Raw tool output for diagnostics.                         |
+| `_meta`      | No       | Reserved metadata.                                       |
 
 ### Tool kind
 
@@ -119,11 +119,11 @@ Important limitations:
 
 `ToolCallContent` is also tagged by `type`.
 
-| Variant | Purpose | Important constraints |
-| --- | --- | --- |
-| `Content` | Wraps a normal `ContentBlock` | Useful for textual output, images, embedded resources, etc. |
-| `Diff` | Shows file changes | `path` and `newText` are required; `oldText` is optional and `None` means a new file. |
-| `Terminal` | Embeds a client-created terminal by id | The terminal must be added to the tool call before `terminal/release`. |
+| Variant    | Purpose                                | Important constraints                                                                 |
+| ---------- | -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `Content`  | Wraps a normal `ContentBlock`          | Useful for textual output, images, embedded resources, etc.                           |
+| `Diff`     | Shows file changes                     | `path` and `newText` are required; `oldText` is optional and `None` means a new file. |
+| `Terminal` | Embeds a client-created terminal by id | The terminal must be added to the tool call before `terminal/release`.                |
 
 ## Tool locations
 

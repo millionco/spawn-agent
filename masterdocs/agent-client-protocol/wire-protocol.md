@@ -14,12 +14,12 @@ ACP messages are JSON-RPC 2.0 messages. Every wire message includes:
 
 Then one of:
 
-| Shape | Required fields | Response expected |
-| --- | --- | --- |
-| Request | `id`, `method`, optional `params` | Yes |
-| Response success | `id`, `result` | No |
-| Response error | `id`, `error` | No |
-| Notification | `method`, optional `params` | No |
+| Shape            | Required fields                   | Response expected |
+| ---------------- | --------------------------------- | ----------------- |
+| Request          | `id`, `method`, optional `params` | Yes               |
+| Response success | `id`, `result`                    | No                |
+| Response error   | `id`, `error`                     | No                |
+| Notification     | `method`, optional `params`       | No                |
 
 The upstream schema exposes this as `Request<Params>`, `Response<Result>`, `Notification<Params>`, and `JsonRpcMessage<M>`.
 
@@ -86,35 +86,35 @@ References:
 
 ### Client to agent
 
-| Method | Kind | Purpose |
-| --- | --- | --- |
-| `initialize` | Request | Negotiate version/capabilities/auth methods |
-| `authenticate` | Request | Authenticate with a selected advertised auth method |
-| `session/new` | Request | Create a session |
-| `session/load` | Request | Load session and replay history; gated by `loadSession` |
-| `session/list` | Request | List known sessions; gated by `sessionCapabilities.list` |
-| `session/resume` | Request | Resume without replay; gated by `sessionCapabilities.resume` |
-| `session/close` | Request | Cancel work and free resources; gated by `sessionCapabilities.close` |
-| `session/set_mode` | Request | Switch a session mode |
-| `session/set_config_option` | Request | Set a session configuration value |
-| `session/prompt` | Request | Run one user turn |
-| `session/cancel` | Notification | Cancel current prompt turn |
+| Method                      | Kind         | Purpose                                                              |
+| --------------------------- | ------------ | -------------------------------------------------------------------- |
+| `initialize`                | Request      | Negotiate version/capabilities/auth methods                          |
+| `authenticate`              | Request      | Authenticate with a selected advertised auth method                  |
+| `session/new`               | Request      | Create a session                                                     |
+| `session/load`              | Request      | Load session and replay history; gated by `loadSession`              |
+| `session/list`              | Request      | List known sessions; gated by `sessionCapabilities.list`             |
+| `session/resume`            | Request      | Resume without replay; gated by `sessionCapabilities.resume`         |
+| `session/close`             | Request      | Cancel work and free resources; gated by `sessionCapabilities.close` |
+| `session/set_mode`          | Request      | Switch a session mode                                                |
+| `session/set_config_option` | Request      | Set a session configuration value                                    |
+| `session/prompt`            | Request      | Run one user turn                                                    |
+| `session/cancel`            | Notification | Cancel current prompt turn                                           |
 
 Source: `AGENT_METHOD_NAMES` in `src/agent.rs`.
 
 ### Agent to client
 
-| Method | Kind | Purpose |
-| --- | --- | --- |
-| `session/update` | Notification | Stream prompt-turn updates |
-| `session/request_permission` | Request | Ask user/client for tool permission |
-| `fs/read_text_file` | Request | Read a text file; client capability gated |
-| `fs/write_text_file` | Request | Write a text file; client capability gated |
-| `terminal/create` | Request | Create/run terminal command; terminal capability gated |
-| `terminal/output` | Request | Get terminal output/status |
-| `terminal/release` | Request | Release terminal resources |
-| `terminal/wait_for_exit` | Request | Wait for terminal exit |
-| `terminal/kill` | Request | Kill command without releasing terminal ID |
+| Method                       | Kind         | Purpose                                                |
+| ---------------------------- | ------------ | ------------------------------------------------------ |
+| `session/update`             | Notification | Stream prompt-turn updates                             |
+| `session/request_permission` | Request      | Ask user/client for tool permission                    |
+| `fs/read_text_file`          | Request      | Read a text file; client capability gated              |
+| `fs/write_text_file`         | Request      | Write a text file; client capability gated             |
+| `terminal/create`            | Request      | Create/run terminal command; terminal capability gated |
+| `terminal/output`            | Request      | Get terminal output/status                             |
+| `terminal/release`           | Request      | Release terminal resources                             |
+| `terminal/wait_for_exit`     | Request      | Wait for terminal exit                                 |
+| `terminal/kill`              | Request      | Kill command without releasing terminal ID             |
 
 Source: `CLIENT_METHOD_NAMES` in `src/client.rs`.
 
@@ -187,4 +187,3 @@ References:
 - `src/lib.rs`
 - Docs: <https://agentclientprotocol.com/protocol/transports>
 - RFD: <https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/rfds/streamable-http-websocket-transport.mdx>
-
