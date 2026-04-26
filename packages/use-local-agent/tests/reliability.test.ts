@@ -5,10 +5,7 @@ import {
   ndJsonStream,
 } from "@agentclientprotocol/sdk";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  RUN_COMMAND_BUFFER_LIMIT_BYTES,
-  STDERR_LINE_BUFFER_LIMIT_BYTES,
-} from "../src/constants";
+import { RUN_COMMAND_BUFFER_LIMIT_BYTES, STDERR_LINE_BUFFER_LIMIT_BYTES } from "../src/constants";
 import type { ConnectResult } from "../src/connect";
 import {
   AgentConnectionClosedError,
@@ -95,7 +92,10 @@ const buildManualConnect = (options: {
     ndJsonStream(clientToAgent.writable, agentToClient.readable),
   );
 
-  let resolveExit: (exit: { exitCode: number | null; signal: NodeJS.Signals | null }) => void = () => {};
+  let resolveExit: (exit: {
+    exitCode: number | null;
+    signal: NodeJS.Signals | null;
+  }) => void = () => {};
   const closed = new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>(
     (resolveClosed) => {
       resolveExit = resolveClosed;
@@ -404,8 +404,14 @@ describe("reliability: init races against subprocess exit", () => {
 describe("reliability: fatal stderr during init", () => {
   it("surfaces fatal auth error captured before initialize resolves", async () => {
     const { connectionResult } = buildManualConnect({ initializeBehavior: "ok" });
-    const { dispatcher, clientCapabilities, clientInfo, fatalErrorListeners, onFatalError, getFirstFatalError } =
-      LocalAgent.buildDispatcher({});
+    const {
+      dispatcher,
+      clientCapabilities,
+      clientInfo,
+      fatalErrorListeners,
+      onFatalError,
+      getFirstFatalError,
+    } = LocalAgent.buildDispatcher({});
 
     onFatalError(new AgentUnauthenticatedError("manual", "boot-time auth failure"));
 
@@ -423,8 +429,14 @@ describe("reliability: fatal stderr during init", () => {
 
   it("surfaces usage-limit error captured before initialize resolves", async () => {
     const { connectionResult } = buildManualConnect({ initializeBehavior: "ok" });
-    const { dispatcher, clientCapabilities, clientInfo, fatalErrorListeners, onFatalError, getFirstFatalError } =
-      LocalAgent.buildDispatcher({});
+    const {
+      dispatcher,
+      clientCapabilities,
+      clientInfo,
+      fatalErrorListeners,
+      onFatalError,
+      getFirstFatalError,
+    } = LocalAgent.buildDispatcher({});
 
     onFatalError(new AgentUsageLimitError("manual", "limits exceeded for plan"));
 

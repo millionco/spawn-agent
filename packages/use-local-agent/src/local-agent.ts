@@ -601,12 +601,17 @@ export class LocalAgent {
       events.push({ type: "finish", stopReason: "cancelled" });
       events.end();
       state.activeStream = undefined;
-      return makeAgentStream(sessionId, events, Promise.resolve({
-        text: "",
-        thinking: "",
-        stopReason: "cancelled",
+      return makeAgentStream(
         sessionId,
-      }), async () => {});
+        events,
+        Promise.resolve({
+          text: "",
+          thinking: "",
+          stopReason: "cancelled",
+          sessionId,
+        }),
+        async () => {},
+      );
     }
 
     if (state.droppedPendingUpdateCount > 0) {
@@ -849,10 +854,7 @@ export class LocalAgent {
     this.#emitFromUpdate(state, state.activeStream, notification.update);
   }
 
-  #bufferSessionUpdate(
-    notification: SessionNotification,
-    state: SessionState | undefined,
-  ): void {
+  #bufferSessionUpdate(notification: SessionNotification, state: SessionState | undefined): void {
     const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
     buffered.push(notification);
     if (this.#pendingUpdateBufferLimit > 0) {
@@ -1141,9 +1143,7 @@ const raceInitialize = (
   );
   return new Promise<InitializeResponse>((resolveRace, rejectRace) => {
     let settled = false;
-    const settle = (
-      action: () => void,
-    ): void => {
+    const settle = (action: () => void): void => {
       if (settled) return;
       settled = true;
       action();

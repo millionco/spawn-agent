@@ -97,9 +97,7 @@ export const connect = async (
     },
   );
 
-  const rawStdoutWebStream = Readable.toWeb(
-    child.stdout,
-  ) as unknown as ReadableStream<Uint8Array>;
+  const rawStdoutWebStream = Readable.toWeb(child.stdout) as unknown as ReadableStream<Uint8Array>;
 
   const childStdoutWebStream = filterStdoutNoise(rawStdoutWebStream, (line) => {
     appendStderrTail(`${STDOUT_NOISE_PREFIX}${line}\n`);
