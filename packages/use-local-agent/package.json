@@ -1,7 +1,7 @@
 {
   "name": "use-local-agent",
   "version": "0.0.0",
-  "description": "Talk to any locally-installed coding agent (Claude Code, Codex, Cursor, Copilot, Gemini, OpenCode, Droid, Pi) over the Agent Client Protocol.",
+  "description": "An API for accessing any locally-installed coding agent (Claude Code, Codex, Cursor, Copilot, Gemini, OpenCode, Droid, Pi) over the Agent Client Protocol.",
   "license": "MIT",
   "files": [
     "dist",
@@ -16,6 +16,10 @@
     "./adapters": {
       "types": "./dist/adapters/index.d.mts",
       "default": "./dist/adapters/index.mjs"
+    },
+    "./ai-sdk": {
+      "types": "./dist/ai-sdk/index.d.mts",
+      "default": "./dist/ai-sdk/index.mjs"
     },
     "./testing": {
       "types": "./dist/testing/mock-agent.d.mts",
@@ -33,7 +37,9 @@
     "check": "vp check"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^0.20.0"
+    "@agentclientprotocol/sdk": "^0.20.0",
+    "@ai-sdk/provider": "^3.0.8",
+    "@ai-sdk/provider-utils": "^4.0.23"
   },
   "devDependencies": {
     "@types/node": "^22.19.17",

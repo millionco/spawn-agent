@@ -5,15 +5,17 @@ export {
   type FileSystemHandlers,
   type TerminalHandlers,
 } from "./local-agent";
-export {
-  streamAgent,
-  generateAgent,
-  type StreamAgentOptions,
-  type OneShotAgentStream,
-  type GenerateAgentResult,
-} from "./stream";
 
 export { connect, type ConnectOptions, type ConnectResult } from "./connect";
+
+export {
+  createLocalAgentProvider,
+  localAgent,
+  LocalAgentLanguageModel,
+  type LocalAgentLanguageModelConfig,
+  type LocalAgentProvider,
+  type LocalAgentProviderSettings,
+} from "./ai-sdk";
 
 export type { AgentAdapter, AdapterFactoryOptions, ResolvedAdapter } from "./adapter";
 

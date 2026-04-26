@@ -103,7 +103,7 @@ Concept mapping:
 
 `LocalAgent.connect` is the high-level entry point. It resolves an adapter, launches/connects to an ACP-compatible command, initializes the protocol, records capabilities, and installs dispatcher handlers for updates and permission requests.
 
-`streamAgent` is a convenience layer for one-shot prompt execution. `LocalAgent` is the long-lived connection shape for multiple sessions and turns.
+`LocalAgent` is the long-lived connection shape for multiple sessions and turns. For one-shot prompt execution, use the AI SDK provider (`streamText({ model: localAgent('claude'), prompt: '...' })`).
 
 References:
 

@@ -1,0 +1,270 @@
+import type { LanguageModelV3CallOptions, LanguageModelV3StreamPart } from "@ai-sdk/provider";
+import { NoSuchModelError } from "@ai-sdk/provider";
+import { describe, expect, it } from "vite-plus/test";
+import { LocalAgentLanguageModel } from "../src/ai-sdk/local-agent-language-model";
+import { createLocalAgentProvider, localAgent } from "../src/ai-sdk/provider";
+import { convertPromptToContentBlocks } from "../src/ai-sdk/convert-prompt";
+import { connectMockAgent, type MockAgentHandlers } from "../src/testing/mock-agent";
+
+const collectStream = async (
+  stream: ReadableStream<LanguageModelV3StreamPart>,
+): Promise<LanguageModelV3StreamPart[]> => {
+  const parts: LanguageModelV3StreamPart[] = [];
+  const reader = stream.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return parts;
+};
+
+const buildModelWithMock = async (handlers: MockAgentHandlers) => {
+  const session = await connectMockAgent(handlers);
+  const model = new LocalAgentLanguageModel({
+    modelId: "mock",
+    connect: async () => session.agent,
+  });
+  return { model, session };
+};
+
+const stringPrompt = (text: string): LanguageModelV3CallOptions => ({
+  prompt: [{ role: "user", content: [{ type: "text", text }] }],
+});
+
+describe("convertPromptToContentBlocks", () => {
+  it("flattens system messages into a single systemPrompt and emits user text blocks", () => {
+    const result = convertPromptToContentBlocks([
+      { role: "system", content: "Be terse." },
+      { role: "system", content: "Reply only with code." },
+      { role: "user", content: [{ type: "text", text: "hello" }] },
+    ]);
+    expect(result.systemPrompt).toBe("Be terse.\n\nReply only with code.");
+    expect(result.blocks).toEqual([{ type: "text", text: "hello" }]);
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it("warns on unsupported file mediaTypes and tool result messages", () => {
+    const result = convertPromptToContentBlocks([
+      {
+        role: "user",
+        content: [
+          {
+            type: "file",
+            data: new Uint8Array([1, 2, 3]),
+            mediaType: "application/x-binary-blob",
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "t1",
+            toolName: "search",
+            output: { type: "text", value: "ok" },
+          },
+        ],
+      },
+    ]);
+    expect(result.blocks).toHaveLength(0);
+    expect(result.warnings.map((warning) => warning.feature)).toEqual([
+      "file-part",
+      "tool-result-message",
+    ]);
+  });
+
+  it("maps image and audio file parts to ACP content blocks", () => {
+    const imageBytes = new Uint8Array([0xff, 0xd8, 0xff]);
+    const result = convertPromptToContentBlocks([
+      {
+        role: "user",
+        content: [
+          { type: "file", data: imageBytes, mediaType: "image/jpeg" },
+          { type: "file", data: "base64audio==", mediaType: "audio/mp3" },
+        ],
+      },
+    ]);
+    expect(result.blocks).toEqual([
+      { type: "image", data: Buffer.from(imageBytes).toString("base64"), mimeType: "image/jpeg" },
+      { type: "audio", data: "base64audio==", mimeType: "audio/mp3" },
+    ]);
+    expect(result.warnings).toHaveLength(0);
+  });
+});
+
+describe("createLocalAgentProvider", () => {
+  it("exposes ProviderV3 shape with specificationVersion 'v3'", () => {
+    expect(localAgent.specificationVersion).toBe("v3");
+    const model = localAgent("claude");
+    expect(model.specificationVersion).toBe("v3");
+    expect(model.modelId).toBe("claude");
+    expect(model.provider).toBe("use-local-agent");
+  });
+
+  it("throws NoSuchModelError for unsupported model types", () => {
+    expect(() => localAgent.embeddingModel("any")).toThrow(NoSuchModelError);
+    expect(() => localAgent.imageModel("any")).toThrow(NoSuchModelError);
+  });
+
+  it("languageModel and call form return equivalent models", () => {
+    const fromCall = localAgent("codex");
+    const fromMethod = localAgent.languageModel("codex");
+    expect(fromCall.modelId).toBe(fromMethod.modelId);
+  });
+
+  it("fromAdapter wires a custom adapter through to the model id", () => {
+    const provider = createLocalAgentProvider();
+    const adapter = {
+      id: "custom",
+      displayName: "Custom",
+      resolve: async () => ({ bin: "/bin/true", args: [], env: {} }),
+    } as const;
+    const model = provider.fromAdapter(adapter);
+    expect(model.modelId).toBe("custom");
+  });
+});
+
+describe("LocalAgentLanguageModel.doGenerate", () => {
+  it("returns reasoning, text, and tool-call content from a single turn", async () => {
+    const { model, session } = await buildModelWithMock({
+      newSession: () => ({ sessionId: "s1" }),
+      prompt: async (request, conn) => {
+        await conn.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_thought_chunk",
+            content: { type: "text", text: "let me think..." },
+          },
+        });
+        await conn.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "Hello " },
+          },
+        });
+        await conn.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "world" },
+          },
+        });
+        await conn.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "tool_call",
+            toolCallId: "t1",
+            title: "list",
+            kind: "execute",
+            status: "pending",
+            rawInput: { dir: "/tmp" },
+          },
+        });
+        return { stopReason: "end_turn" };
+      },
+    });
+
+    try {
+      const result = await model.doGenerate(stringPrompt("Hi"));
+      expect(result.content).toEqual([
+        { type: "reasoning", text: "let me think..." },
+        { type: "text", text: "Hello world" },
+        {
+          type: "tool-call",
+          toolCallId: "t1",
+          toolName: "list",
+          input: JSON.stringify({ dir: "/tmp" }),
+          providerExecuted: true,
+        },
+      ]);
+      expect(result.finishReason).toEqual({ unified: "stop", raw: "end_turn" });
+      expect(result.warnings).toHaveLength(0);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("surfaces a warning when AI SDK call options are unsupported by ACP", async () => {
+    const { model, session } = await buildModelWithMock({
+      newSession: () => ({ sessionId: "s1" }),
+      prompt: () => ({ stopReason: "end_turn" }),
+    });
+    try {
+      const result = await model.doGenerate({
+        prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+        temperature: 0.7,
+        maxOutputTokens: 100,
+        tools: [
+          {
+            type: "function",
+            name: "noop",
+            description: "noop",
+            inputSchema: { type: "object" },
+          },
+        ],
+      });
+      const features = result.warnings.map((warning) =>
+        warning.type === "unsupported" ? warning.feature : undefined,
+      );
+      expect(features).toContain("temperature");
+      expect(features).toContain("maxOutputTokens");
+      expect(features).toContain("tools");
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe("LocalAgentLanguageModel.doStream", () => {
+  it("emits text-start/-delta/-end and a finish stream part", async () => {
+    const { model, session } = await buildModelWithMock({
+      newSession: () => ({ sessionId: "s1" }),
+      prompt: async (request, conn) => {
+        await conn.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "Hello " },
+          },
+        });
+        await conn.sessionUpdate({
+          sessionId: request.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "world" },
+          },
+        });
+        return { stopReason: "end_turn" };
+      },
+    });
+
+    try {
+      const { stream } = await model.doStream(stringPrompt("Hi"));
+      const parts = await collectStream(stream);
+      const types = parts.map((part) => part.type);
+      expect(types[0]).toBe("stream-start");
+      expect(types).toContain("text-start");
+      expect(types).toContain("text-delta");
+      expect(types).toContain("text-end");
+      expect(types[types.length - 1]).toBe("finish");
+      const deltas = parts.filter((part) => part.type === "text-delta");
+      expect(deltas.map((part) => (part as { delta: string }).delta).join("")).toBe(
+        "Hello world",
+      );
+      const finish = parts.find((part) => part.type === "finish");
+      expect(finish).toBeDefined();
+      if (finish && finish.type === "finish") {
+        expect(finish.finishReason.unified).toBe("stop");
+      }
+    } finally {
+      await session.close();
+    }
+  });
+});
