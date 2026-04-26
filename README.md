@@ -3,21 +3,12 @@
 [![version](https://img.shields.io/npm/v/spawn-agent?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/spawn-agent)
 [![downloads](https://img.shields.io/npm/dt/spawn-agent.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/spawn-agent)
 
-Spawn any locally-installed coding agent as a Vercel AI SDK provider.
-
 A [Vercel AI SDK](https://ai-sdk.dev) provider that runs Claude Code, Codex, Cursor, GitHub Copilot, Gemini, OpenCode, Factory Droid, or Pi as a subprocess and streams over the [Agent Client Protocol](https://agentclientprotocol.com).
 
 ## Install
 
 ```bash
 npm install spawn-agent ai
-```
-
-The user also needs the agent CLI installed locally (e.g. `npm install -g @anthropic-ai/claude-code`). Claude Code and Codex additionally need a small ACP shim:
-
-```bash
-npm install @agentclientprotocol/claude-agent-acp   # Claude Code
-npm install @zed-industries/codex-acp                # Codex
 ```
 
 ## Usage

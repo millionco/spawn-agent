@@ -37,9 +37,11 @@
     "check": "vp check"
   },
   "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "^0.24.0",
     "@agentclientprotocol/sdk": "^0.20.0",
     "@ai-sdk/provider": "^3.0.8",
-    "@ai-sdk/provider-utils": "^4.0.23"
+    "@ai-sdk/provider-utils": "^4.0.23",
+    "@zed-industries/codex-acp": "^0.10.0"
   },
   "devDependencies": {
     "@types/node": "^22.19.17",
@@ -47,17 +49,7 @@
     "typescript": "^5.7.0"
   },
   "peerDependencies": {
-    "@agentclientprotocol/claude-agent-acp": "^0.24.0",
-    "@zed-industries/codex-acp": "^0.10.0",
     "ai": "^6.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@agentclientprotocol/claude-agent-acp": {
-      "optional": true
-    },
-    "@zed-industries/codex-acp": {
-      "optional": true
-    }
   },
   "engines": {
     "node": ">=22"

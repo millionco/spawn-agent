@@ -13,11 +13,18 @@ A [Vercel AI SDK](https://ai-sdk.dev) provider that runs Claude Code, Codex, Cur
 npm install spawn-agent ai
 ```
 
-The user also needs the agent CLI installed locally (e.g. `npm install -g @anthropic-ai/claude-code`). Claude Code and Codex additionally need a small ACP shim:
+Then install whichever agent CLIs you want to drive (the Claude Code and Codex ACP shims ship with `spawn-agent`):
 
 ```bash
-npm install @agentclientprotocol/claude-agent-acp   # Claude Code
-npm install @zed-industries/codex-acp                # Codex
+npm install -g \
+  @anthropic-ai/claude-code \
+  @openai/codex \
+  cursor-agent \
+  @github/copilot \
+  @google/gemini-cli \
+  opencode-ai \
+  droid \
+  @mariozechner/pi-coding-agent
 ```
 
 ## Usage
