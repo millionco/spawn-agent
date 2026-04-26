@@ -115,13 +115,18 @@ for await (const event of stream) {
 On top of those, the wrapper itself adds:
 
 - **Spawn race detection** — fails fast as `AgentSpawnError` when the child binary cannot be launched, before initialize times out.
-- **Initialize fast-fail** — if the subprocess exits before responding to `initialize`, you get `AgentConnectionClosedError` (with stderr tail) instead of waiting `initializeTimeoutMs`.
-- **Stderr fatal gating** — auth/usage stderr patterns are only escalated _after_ `initialize` succeeds, eliminating boot-banner false positives.
-- **Inactivity watchdog** — pauses while a permission request is pending in stream mode so users can take their time.
-- **Buffered update cap** — drops oldest first when an agent emits >1024 buffered updates for a single session.
+- **Initialize fast-fail** — `initialize` races against subprocess close, so a child that exits before responding raises `AgentConnectionClosedError` (with stderr tail) within tens of ms instead of waiting `initializeTimeoutMs`.
+- **Real SIGKILL escalation** — `dispose()` and `runCommand` track liveness via `exitCode` / `signalCode` (not the misleading `child.killed` flag), so a stubborn child is actually killed within `disposeGraceMs`.
+- **Stderr fatal gating** — auth/usage stderr patterns are only escalated _after_ `initialize` succeeds, eliminating boot-banner false positives. Fatal stderr captured _during_ init is buffered and surfaces as the right typed error (e.g. `AgentUnauthenticatedError`).
+- **Inactivity watchdog** — pauses while a permission request is pending in stream mode so users can take their time. The validation-failure path no longer leaks the timer.
+- **Bounded buffers** — pre-prompt `session/update` notifications are capped (default 1000, configurable via `pendingUpdateBufferLimit`); when the cap is hit the oldest are dropped and a single `raw` event surfaces the dropped count via `_meta.droppedNotifications` on the next prompt drain. Internal stderr line buffer caps at 64 KiB; `runCommand` stdout/stderr cap at 1 MiB.
+- **EPIPE-safe writes** — child stream `error` listeners are always installed; writes against a dead subprocess fail with a typed `AgentStdinClosedError` instead of escalating to `uncaughtException`.
+- **Stdout-noise tolerance** — non-JSON banner lines on stdout are routed to `onStderr` with a `[stdout-noise]` prefix and dropped from the JSON-RPC stream instead of crashing init.
+- **AbortSignal short-circuit** — a `prompt()` invoked with an already-aborted signal synthesizes a `cancelled` finish without sending `session/prompt`.
 - **`onTrace` hook** — observe inbound/outbound JSON-RPC and stderr without parsing logs.
 - **`disposeGraceMs`** — configurable SIGTERM→SIGKILL grace.
 - **`envFilter` hook** — scrub environment before passing to the child.
+- **`stderrFatalPatterns`** — override the auth/usage match lists.
 
 ## Slash commands
 
