@@ -50,7 +50,7 @@ export const convertPromptToContentBlocks = (
             type: "unsupported",
             feature: "system-message-on-bound-session",
             details:
-              "System messages can only be applied at session creation. Pass `systemPrompt` to `createLocalAgentSession` instead",
+              "System messages can only be applied at session creation. Pass `systemPrompt` to `createSpawnAgentSession` instead",
           });
         } else {
           systemParts.push(message.content);

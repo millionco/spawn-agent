@@ -12,36 +12,36 @@ import type {
 } from "@ai-sdk/provider";
 import { generateId } from "@ai-sdk/provider-utils";
 import { AI_SDK_PROVIDER_NAME, AI_SDK_PROVIDER_OPTIONS_KEY } from "../constants";
-import type { LocalAgent } from "../local-agent";
+import type { SpawnAgent } from "../spawn-agent";
 import type { SessionId, SlashCommandInput, StopReason, UsageReport } from "../types";
 import { convertPromptToContentBlocks } from "./convert-prompt";
 
 export interface AcquiredSession {
-  readonly agent: LocalAgent;
+  readonly agent: SpawnAgent;
   readonly sessionId: SessionId;
   readonly isSessionBound: boolean;
   release(): Promise<void>;
 }
 
-export interface LocalAgentLanguageModelConfig {
+export interface SpawnAgentLanguageModelConfig {
   readonly modelId: string;
   readonly acquire: (input: { systemPrompt: string | undefined }) => Promise<AcquiredSession>;
   readonly provider?: string;
 }
 
-interface LocalAgentProviderOptions {
+interface SpawnAgentProviderOptions {
   readonly command?: SlashCommandInput | string;
 }
 
-export class LocalAgentLanguageModel implements LanguageModelV3 {
+export class SpawnAgentLanguageModel implements LanguageModelV3 {
   readonly specificationVersion = "v3" as const;
   readonly provider: string;
   readonly modelId: string;
   readonly supportedUrls: Record<string, RegExp[]> = {};
 
-  readonly #acquire: LocalAgentLanguageModelConfig["acquire"];
+  readonly #acquire: SpawnAgentLanguageModelConfig["acquire"];
 
-  constructor(config: LocalAgentLanguageModelConfig) {
+  constructor(config: SpawnAgentLanguageModelConfig) {
     this.modelId = config.modelId;
     this.provider = config.provider ?? AI_SDK_PROVIDER_NAME;
     this.#acquire = config.acquire;
@@ -191,8 +191,7 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
             }
           }
           if (textBlockId) controller.enqueue({ type: "text-end", id: textBlockId });
-          if (reasoningBlockId)
-            controller.enqueue({ type: "reasoning-end", id: reasoningBlockId });
+          if (reasoningBlockId) controller.enqueue({ type: "reasoning-end", id: reasoningBlockId });
           const result = await turn.completion;
           controller.enqueue({
             type: "finish",
@@ -213,8 +212,8 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
   }
 }
 
-const providerOptionsFor = (options: LanguageModelV3CallOptions): LocalAgentProviderOptions =>
-  (options.providerOptions?.[AI_SDK_PROVIDER_OPTIONS_KEY] ?? {}) as LocalAgentProviderOptions;
+const providerOptionsFor = (options: LanguageModelV3CallOptions): SpawnAgentProviderOptions =>
+  (options.providerOptions?.[AI_SDK_PROVIDER_OPTIONS_KEY] ?? {}) as SpawnAgentProviderOptions;
 
 const parseCommand = (
   raw: SlashCommandInput | string | undefined,
@@ -250,8 +249,7 @@ const callOptionWarnings = (
   const out: Array<{ type: "unsupported"; feature: string; details?: string }> = [];
   if (options.maxOutputTokens !== undefined)
     out.push({ type: "unsupported", feature: "maxOutputTokens" });
-  if (options.temperature !== undefined)
-    out.push({ type: "unsupported", feature: "temperature" });
+  if (options.temperature !== undefined) out.push({ type: "unsupported", feature: "temperature" });
   if (options.topP !== undefined) out.push({ type: "unsupported", feature: "topP" });
   if (options.topK !== undefined) out.push({ type: "unsupported", feature: "topK" });
   if (options.presencePenalty !== undefined)

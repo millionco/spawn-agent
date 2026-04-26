@@ -86,30 +86,30 @@ References:
 - Session list docs: [`docs/protocol/session-list.mdx`](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/protocol/session-list.mdx)
 - Session modes docs: [`docs/protocol/session-modes.mdx`](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/protocol/session-modes.mdx)
 
-## How this maps to `use-local-agent`
+## How this maps to `spawn-agent`
 
 This repository is a TypeScript client-side wrapper around local ACP agents.
 
 Concept mapping:
 
-| ACP concept             | `use-local-agent` concept                                 | Source                                                                                                                                                    |
-| ----------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agent subprocess        | Adapter resolution and connection                         | [`packages/use-local-agent/src/adapter.ts`](../../packages/use-local-agent/src/adapter.ts), [`connect.ts`](../../packages/use-local-agent/src/connect.ts) |
-| Client-side ACP wrapper | `LocalAgent`                                              | [`local-agent.ts`](../../packages/use-local-agent/src/local-agent.ts)                                                                                     |
-| Session ID              | Branded `SessionId` string                                | [`types.ts`](../../packages/use-local-agent/src/types.ts)                                                                                                 |
-| Prompt turn stream      | `AgentStream` and `AgentEvent`                            | [`types.ts`](../../packages/use-local-agent/src/types.ts)                                                                                                 |
-| Permission handling     | `PermissionPolicy`, `PendingPermission`                   | [`permission.ts`](../../packages/use-local-agent/src/permission.ts), [`types.ts`](../../packages/use-local-agent/src/types.ts)                            |
-| Agent launch variants   | Built-in adapters for Claude, Codex, Cursor, Gemini, etc. | [`packages/use-local-agent/src/adapters`](../../packages/use-local-agent/src/adapters)                                                                    |
+| ACP concept             | `spawn-agent` concept                                     | Source                                                                                                                                        |
+| ----------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent subprocess        | Adapter resolution and connection                         | [`packages/spawn-agent/src/adapter.ts`](../../packages/spawn-agent/src/adapter.ts), [`connect.ts`](../../packages/spawn-agent/src/connect.ts) |
+| Client-side ACP wrapper | `SpawnAgent`                                              | [`spawn-agent.ts`](../../packages/spawn-agent/src/spawn-agent.ts)                                                                             |
+| Session ID              | Branded `SessionId` string                                | [`types.ts`](../../packages/spawn-agent/src/types.ts)                                                                                         |
+| Prompt turn stream      | `AgentStream` and `AgentEvent`                            | [`types.ts`](../../packages/spawn-agent/src/types.ts)                                                                                         |
+| Permission handling     | `PermissionPolicy`, `PendingPermission`                   | [`permission.ts`](../../packages/spawn-agent/src/permission.ts), [`types.ts`](../../packages/spawn-agent/src/types.ts)                        |
+| Agent launch variants   | Built-in adapters for Claude, Codex, Cursor, Gemini, etc. | [`packages/spawn-agent/src/adapters`](../../packages/spawn-agent/src/adapters)                                                                |
 
-`LocalAgent.connect` is the high-level entry point. It resolves an adapter, launches/connects to an ACP-compatible command, initializes the protocol, records capabilities, and installs dispatcher handlers for updates and permission requests.
+`SpawnAgent.connect` is the high-level entry point. It resolves an adapter, launches/connects to an ACP-compatible command, initializes the protocol, records capabilities, and installs dispatcher handlers for updates and permission requests.
 
-`LocalAgent` is the long-lived connection shape for multiple sessions and turns. For one-shot prompt execution, use the AI SDK provider (`streamText({ model: localAgent('claude'), prompt: '...' })`).
+`SpawnAgent` is the long-lived connection shape for multiple sessions and turns. For one-shot prompt execution, use the AI SDK provider (`streamText({ model: spawnAgent('claude'), prompt: '...' })`).
 
 References:
 
-- Package README: [`packages/use-local-agent/README.md`](../../packages/use-local-agent/README.md)
-- Public exports: [`packages/use-local-agent/src/index.ts`](../../packages/use-local-agent/src/index.ts)
-- Core client implementation: [`packages/use-local-agent/src/local-agent.ts`](../../packages/use-local-agent/src/local-agent.ts)
+- Package README: [`packages/spawn-agent/README.md`](../../packages/spawn-agent/README.md)
+- Public exports: [`packages/spawn-agent/src/index.ts`](../../packages/spawn-agent/src/index.ts)
+- Core client implementation: [`packages/spawn-agent/src/spawn-agent.ts`](../../packages/spawn-agent/src/spawn-agent.ts)
 
 ## Design implications for implementers
 

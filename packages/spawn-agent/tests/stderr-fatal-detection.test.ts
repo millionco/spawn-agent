@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { AgentAdapter } from "../src/adapter";
 import { AgentUnauthenticatedError } from "../src/errors";
-import { LocalAgent } from "../src/local-agent";
+import { SpawnAgent } from "../src/spawn-agent";
 
 const echoStderrAdapter = (script: string): AgentAdapter => ({
   id: "stderr-fixture",
@@ -55,7 +55,7 @@ describe("stderr fatal detection gating", () => {
     const lines: string[] = [];
     const fatals: unknown[] = [];
 
-    const agent = await LocalAgent.connect(
+    const agent = await SpawnAgent.connect(
       echoStderrAdapter(initRespondingAgent("", "Authentication failed")),
       {
         inactivityTimeoutMs: 0,
@@ -79,7 +79,7 @@ describe("stderr fatal detection gating", () => {
 
   it("pre-init stderr matches do not crash and surface only via onStderr", async () => {
     const lines: string[] = [];
-    const agent = await LocalAgent.connect(
+    const agent = await SpawnAgent.connect(
       echoStderrAdapter(initRespondingAgent("Authentication failed", "")),
       {
         inactivityTimeoutMs: 0,

@@ -21,7 +21,7 @@ describe("initialize", () => {
     });
 
     expect(received?.protocolVersion).toBe(1);
-    expect(received?.clientInfo?.name).toBe("use-local-agent");
+    expect(received?.clientInfo?.name).toBe("spawn-agent");
     expect(received?.clientInfo?.version).toBeTypeOf("string");
     expect(received?.clientCapabilities?.fs?.readTextFile).toBeFalsy();
     expect(received?.clientCapabilities?.fs?.writeTextFile).toBeFalsy();

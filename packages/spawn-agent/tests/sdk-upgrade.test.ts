@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { connectMockAgent } from "../src/testing/mock-agent";
 import type { AgentEvent, SessionId } from "../src/types";
 
-describe("SDK 0.20 reliability fixes proxy through use-local-agent", () => {
+describe("SDK 0.20 reliability fixes proxy through spawn-agent", () => {
   it("response and notification arriving together preserves logical ordering (PR #130)", async () => {
     const session = await connectMockAgent({
       newSession: () => ({ sessionId: "s1" }),

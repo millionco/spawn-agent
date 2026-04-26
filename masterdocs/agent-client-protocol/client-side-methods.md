@@ -79,12 +79,12 @@ Critical cancellation requirement:
 
 This prevents deadlocks where the agent waits forever for a permission answer on a cancelled turn.
 
-`use-local-agent` mapping:
+`spawn-agent` mapping:
 
-- `LocalAgent` exposes streamed permission requests as `AgentEvent` with `type: "permission-request"`.
+- `SpawnAgent` exposes streamed permission requests as `AgentEvent` with `type: "permission-request"`.
 - `PendingPermission.respond(optionId)` sends a selected outcome.
 - `PendingPermission.cancel()` sends the cancelled outcome.
-- Permission policies are implemented in `packages/use-local-agent/src/permission.ts`.
+- Permission policies are implemented in `packages/spawn-agent/src/permission.ts`.
 
 ## Filesystem methods
 

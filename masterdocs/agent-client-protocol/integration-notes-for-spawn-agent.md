@@ -1,25 +1,25 @@
-# Integration notes for `use-local-agent`
+# Integration notes for `spawn-agent`
 
 This repository is a TypeScript wrapper around locally installed ACP agents. ACP is
-the protocol boundary; `use-local-agent` supplies process launching, JSON-RPC
+the protocol boundary; `spawn-agent` supplies process launching, JSON-RPC
 connection management, session convenience methods, streaming event conversion, and
 permission policy handling.
 
 References:
 
-- `packages/use-local-agent/README.md`
-- `packages/use-local-agent/src/local-agent.ts`
-- `packages/use-local-agent/src/connect.ts`
-- `packages/use-local-agent/src/types.ts`
-- `packages/use-local-agent/src/stream.ts`
-- `packages/use-local-agent/src/permission.ts`
-- `packages/use-local-agent/src/adapters/`
+- `packages/spawn-agent/README.md`
+- `packages/spawn-agent/src/spawn-agent.ts`
+- `packages/spawn-agent/src/connect.ts`
+- `packages/spawn-agent/src/types.ts`
+- `packages/spawn-agent/src/stream.ts`
+- `packages/spawn-agent/src/permission.ts`
+- `packages/spawn-agent/src/adapters/`
 - Upstream TypeScript SDK docs: <https://agentclientprotocol.com/libraries/typescript>
 - Upstream schema source: <https://github.com/agentclientprotocol/agent-client-protocol>
 
 ## ACP package boundary
 
-`packages/use-local-agent/src/types.ts` imports wire types from
+`packages/spawn-agent/src/types.ts` imports wire types from
 `@agentclientprotocol/sdk` and re-exports or wraps them in the public API:
 
 - `StopReason`
@@ -58,13 +58,13 @@ The wrapper's custom public types are mostly ergonomic views:
 
 ## Adapter launch model
 
-ACP assumes a bidirectional transport. `use-local-agent` primarily targets local
+ACP assumes a bidirectional transport. `spawn-agent` primarily targets local
 subprocess transports:
 
-- Built-in adapters live under `packages/use-local-agent/src/adapters/`.
+- Built-in adapters live under `packages/spawn-agent/src/adapters/`.
 - Each adapter resolves launch metadata: binary, args, and environment.
 - Some tools speak ACP natively; others use ACP shim packages.
-- `LocalAgent.connect(adapterOrId, options)` starts the process through `connect`.
+- `SpawnAgent.connect(adapterOrId, options)` starts the process through `connect`.
 
 Relevant adapter references:
 
@@ -79,7 +79,7 @@ Relevant adapter references:
 
 ## Connection initialization
 
-`LocalAgent.connect` maps to ACP initialization:
+`SpawnAgent.connect` maps to ACP initialization:
 
 1. Resolve the adapter and launch the process.
 2. Build client capabilities from options.
@@ -105,12 +105,12 @@ Important ACP implications:
 
 ## Client capabilities exposed by this wrapper
 
-`LocalAgentConnectOptions` includes:
+`SpawnAgentConnectOptions` includes:
 
 - `fileSystem?: FileSystemHandlers`
 - `permission?: PermissionPolicy`
 - `mcpServers?: readonly McpServer[]`
-- `clientInfo?: LocalAgentClientInfo`
+- `clientInfo?: SpawnAgentClientInfo`
 - timeouts and environment options
 
 The wrapper can expose filesystem handlers when supplied:
@@ -122,7 +122,7 @@ ACP requires agents to call filesystem methods only if the corresponding client
 capability is advertised. If handlers are not supplied, the wrapper should not
 advertise support or should reject unsupported requests consistently.
 
-Terminal methods are not represented in `LocalAgentConnectOptions` in the same way.
+Terminal methods are not represented in `SpawnAgentConnectOptions` in the same way.
 If terminal support is added later, it should be all-or-nothing for the ACP
 `terminal/*` method family unless the protocol changes.
 
@@ -135,7 +135,7 @@ Public methods map to ACP session methods:
 - Prompting a session → `session/prompt`
 - Stream cancellation → `session/cancel`
 
-Session state in `local-agent.ts` tracks:
+Session state in `spawn-agent.ts` tracks:
 
 - session id
 - cwd
@@ -160,7 +160,7 @@ ACP implications:
 ## Prompt streaming and event mapping
 
 ACP `session/prompt` returns only when the prompt turn completes. While it runs, the
-agent streams `session/update` notifications. `use-local-agent` converts those into
+agent streams `session/update` notifications. `spawn-agent` converts those into
 `AgentEvent` values.
 
 Current mapping in `AgentEvent`:
@@ -185,7 +185,7 @@ through as `raw` until the wrapper adds first-class events.
 
 ## Activity and inactivity
 
-`local-agent.ts` defines meaningful activity as:
+`spawn-agent.ts` defines meaningful activity as:
 
 - agent message chunks
 - thought chunks
@@ -208,7 +208,7 @@ ACP permission requests are agent-to-client JSON-RPC requests:
 - request includes session id, tool call update, and options
 - response includes either `selected` or `cancelled`
 
-`use-local-agent` supports permission policies:
+`spawn-agent` supports permission policies:
 
 - auto allow
 - auto allow once
@@ -271,7 +271,7 @@ This maps naturally to ACP `session/set_config_option`, not the unstable
 
 ## Error mapping
 
-`local-agent.ts` imports error helpers:
+`spawn-agent.ts` imports error helpers:
 
 - `isAuthRequiredJsonRpcError`
 - `isMethodNotFoundJsonRpcError`
@@ -355,14 +355,14 @@ NES is unstable and separate from chat sessions:
 
 Local source:
 
-- Public exports: `packages/use-local-agent/src/index.ts`
-- Public wire and wrapper types: `packages/use-local-agent/src/types.ts`
-- Main implementation: `packages/use-local-agent/src/local-agent.ts`
-- Process/RPC connection: `packages/use-local-agent/src/connect.ts`
-- One-shot streaming helper: `packages/use-local-agent/src/stream.ts`
-- Permission policies: `packages/use-local-agent/src/permission.ts`
-- Built-in adapters: `packages/use-local-agent/src/adapters/`
-- Tests: `packages/use-local-agent/tests/`
+- Public exports: `packages/spawn-agent/src/index.ts`
+- Public wire and wrapper types: `packages/spawn-agent/src/types.ts`
+- Main implementation: `packages/spawn-agent/src/spawn-agent.ts`
+- Process/RPC connection: `packages/spawn-agent/src/connect.ts`
+- One-shot streaming helper: `packages/spawn-agent/src/stream.ts`
+- Permission policies: `packages/spawn-agent/src/permission.ts`
+- Built-in adapters: `packages/spawn-agent/src/adapters/`
+- Tests: `packages/spawn-agent/tests/`
 
 Upstream source:
 

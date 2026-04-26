@@ -13,12 +13,12 @@ export const STDERR_LINE_BUFFER_LIMIT_BYTES = 64 * 1024;
 export const RUN_COMMAND_BUFFER_LIMIT_BYTES = 1 * 1024 * 1024;
 export const PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION = 1000;
 
-export const PACKAGE_NAME = "use-local-agent";
+export const PACKAGE_NAME = "spawn-agent";
 export const PACKAGE_VERSION = "0.0.0";
-export const PACKAGE_TITLE = "Use Local Agent";
+export const PACKAGE_TITLE = "Spawn Agent";
 
-export const AI_SDK_PROVIDER_NAME = "use-local-agent";
-export const AI_SDK_PROVIDER_OPTIONS_KEY = "useLocalAgent";
+export const AI_SDK_PROVIDER_NAME = "spawn-agent";
+export const AI_SDK_PROVIDER_OPTIONS_KEY = "spawnAgent";
 
 export const SUPPORTED_AGENT_IDS = [
   "claude",

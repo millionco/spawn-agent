@@ -3,7 +3,7 @@ import type { ViteDevServer } from "vite";
 import { defineConfig } from "vite";
 
 const wsBridgePlugin = () => ({
-  name: "use-local-agent-ws-bridge",
+  name: "spawn-agent-ws-bridge",
   async configureServer(server: ViteDevServer) {
     if (!server.httpServer) return;
     const { attachWebSocketBridge } = await import("./src/server");

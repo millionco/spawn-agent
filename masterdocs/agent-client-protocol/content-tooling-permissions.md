@@ -205,10 +205,10 @@ turn with `RequestPermissionOutcome::Cancelled`.
 This is not optional. Without this response, the agent may remain blocked waiting for a permission decision while the
 client believes the turn has been cancelled.
 
-## Mapping to `use-local-agent`
+## Mapping to `spawn-agent`
 
-`use-local-agent` maps ACP session updates into public `AgentEvent` variants in
-[`packages/use-local-agent/src/types.ts`](../../packages/use-local-agent/src/types.ts):
+`spawn-agent` maps ACP session updates into public `AgentEvent` variants in
+[`packages/spawn-agent/src/types.ts`](../../packages/spawn-agent/src/types.ts):
 
 - `agent_message_chunk` → `text-delta`
 - `agent_thought_chunk` → `thinking-delta`
@@ -232,9 +232,9 @@ Permission events appear as `permission-request` and expose a `PendingPermission
 
 See:
 
-- [`packages/use-local-agent/src/local-agent.ts`](../../packages/use-local-agent/src/local-agent.ts)
-- [`packages/use-local-agent/src/permission.ts`](../../packages/use-local-agent/src/permission.ts)
-- [`packages/use-local-agent/src/types.ts`](../../packages/use-local-agent/src/types.ts)
+- [`packages/spawn-agent/src/spawn-agent.ts`](../../packages/spawn-agent/src/spawn-agent.ts)
+- [`packages/spawn-agent/src/permission.ts`](../../packages/spawn-agent/src/permission.ts)
+- [`packages/spawn-agent/src/types.ts`](../../packages/spawn-agent/src/types.ts)
 
 ## Implementation checklist
 

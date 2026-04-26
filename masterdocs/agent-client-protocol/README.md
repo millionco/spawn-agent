@@ -1,6 +1,6 @@
 # Agent Client Protocol masterdocs
 
-This directory is a durable reference for understanding Agent Client Protocol (ACP), the upstream schema SDK, and how those concepts map to this repository's `use-local-agent` package.
+This directory is a durable reference for understanding Agent Client Protocol (ACP), the upstream schema SDK, and how those concepts map to this repository's `spawn-agent` package.
 
 ACP standardizes communication between coding-agent clients, usually editors or host applications, and local or remote coding agents that modify source code. The upstream protocol is JSON-RPC 2.0 based, transport-agnostic, and most commonly run over stdio with the agent as a subprocess.
 
@@ -27,7 +27,7 @@ ACP standardizes communication between coding-agent clients, usually editors or 
 9. [Unstable drafts and RFDs](./unstable-drafts-and-rfds.md)
 10. [SDK schema reference](./sdk-schema-reference.md)
 11. [GitHub history, issues, and PRs](./github-history-issues-prs.md)
-12. [Integration notes for use-local-agent](./integration-notes-for-use-local-agent.md)
+12. [Integration notes for spawn-agent](./integration-notes-for-spawn-agent.md)
 
 ## Primary upstream references
 

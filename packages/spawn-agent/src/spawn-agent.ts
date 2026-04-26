@@ -40,7 +40,7 @@ import {
   AgentUsageLimitError,
   CapabilityNotSupportedError,
   InvalidPromptContentError,
-  LocalAgentError,
+  SpawnAgentError,
   ProtocolVersionMismatchError,
   isAuthRequiredJsonRpcError,
   isMethodNotFoundJsonRpcError,
@@ -86,7 +86,7 @@ export interface ClientDispatcher {
   ) => Promise<schema.KillTerminalResponse | void>;
 }
 
-export interface LocalAgentClientInfo {
+export interface SpawnAgentClientInfo {
   readonly name: string;
   readonly title?: string;
   readonly version: string;
@@ -109,7 +109,7 @@ export interface TerminalHandlers {
   killTerminal(params: schema.KillTerminalRequest): Promise<schema.KillTerminalResponse | void>;
 }
 
-export interface LocalAgentConnectOptions {
+export interface SpawnAgentConnectOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly mcpServers?: readonly McpServer[];
@@ -117,7 +117,7 @@ export interface LocalAgentConnectOptions {
   readonly inactivityTimeoutMs?: number;
   readonly initializeTimeoutMs?: number;
   readonly systemPrompt?: string;
-  readonly clientInfo?: LocalAgentClientInfo;
+  readonly clientInfo?: SpawnAgentClientInfo;
   readonly fileSystem?: FileSystemHandlers;
   readonly terminal?: TerminalHandlers;
   readonly traceContext?: () => Record<string, string>;
@@ -191,7 +191,7 @@ const formatSlashCommand = (command: SlashCommandInput): string =>
 
 const PERMISSION_MODE_PATTERN = /invalid permissions\.defaultmode/i;
 
-export class LocalAgent {
+export class SpawnAgent {
   readonly id: string;
   readonly displayName: string;
   readonly protocolVersion: number;
@@ -199,7 +199,7 @@ export class LocalAgent {
   readonly agentInfo?: Implementation;
   readonly authMethods: readonly AuthMethod[];
   readonly clientCapabilities: schema.ClientCapabilities;
-  readonly clientInfo: LocalAgentClientInfo;
+  readonly clientInfo: SpawnAgentClientInfo;
 
   #connection: ConnectResult;
   #permissionResolver: (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
@@ -220,11 +220,11 @@ export class LocalAgent {
 
   private constructor(
     connectionResult: ConnectResult,
-    options: LocalAgentConnectOptions,
+    options: SpawnAgentConnectOptions,
     dispatcher: ClientDispatcher,
     initResponse: InitializeResponse,
     clientCapabilities: schema.ClientCapabilities,
-    clientInfo: LocalAgentClientInfo,
+    clientInfo: SpawnAgentClientInfo,
   ) {
     this.#connection = connectionResult;
     this.id = connectionResult.adapterId;
@@ -246,15 +246,15 @@ export class LocalAgent {
     this.#clock = options.clock ?? realClock;
     const policy: PermissionPolicy = options.permission ?? "auto-allow";
     this.#permissionStream = policy === "stream";
-    this.#permissionResolver = LocalAgent.#buildPermissionResolver(policy);
+    this.#permissionResolver = SpawnAgent.#buildPermissionResolver(policy);
     dispatcher.onSessionUpdate = (notification) => this.#dispatchSessionUpdate(notification);
     dispatcher.onPermissionRequest = (request) => this.#handlePermissionRequest(request);
   }
 
   static async connect(
     adapterOrId: AgentAdapter | SupportedAgentId,
-    options: LocalAgentConnectOptions = {},
-  ): Promise<LocalAgent> {
+    options: SpawnAgentConnectOptions = {},
+  ): Promise<SpawnAgent> {
     const adapter =
       typeof adapterOrId === "string"
         ? builtInAdapter(adapterOrId, { env: options.env })
@@ -267,7 +267,7 @@ export class LocalAgent {
       onFatalError,
       fatalErrorListeners,
       getFirstFatalError,
-    } = LocalAgent.#buildDispatcher(options);
+    } = SpawnAgent.#buildDispatcher(options);
 
     const stderrFatalEnabled = { value: false };
 
@@ -310,7 +310,7 @@ export class LocalAgent {
       },
     });
 
-    const localAgent = await LocalAgent.fromConnectResult(connectionResult, {
+    const agent = await SpawnAgent.fromConnectResult(connectionResult, {
       options,
       dispatcher,
       clientCapabilities,
@@ -319,27 +319,27 @@ export class LocalAgent {
       getFirstFatalError,
     });
     stderrFatalEnabled.value = true;
-    return localAgent;
+    return agent;
   }
 
-  static buildDispatcher(options: LocalAgentConnectOptions): {
+  static buildDispatcher(options: SpawnAgentConnectOptions): {
     dispatcher: ClientDispatcher;
     clientCapabilities: schema.ClientCapabilities;
-    clientInfo: LocalAgentClientInfo;
+    clientInfo: SpawnAgentClientInfo;
     onFatalError: (error: AgentUnauthenticatedError | AgentUsageLimitError) => void;
     fatalErrorListeners: Set<(error: AgentUnauthenticatedError | AgentUsageLimitError) => void>;
     getFirstFatalError: () => AgentUnauthenticatedError | AgentUsageLimitError | undefined;
   } {
-    return LocalAgent.#buildDispatcher(options);
+    return SpawnAgent.#buildDispatcher(options);
   }
 
   static async fromConnectResult(
     connectionResult: ConnectResult,
     init: {
-      readonly options: LocalAgentConnectOptions;
+      readonly options: SpawnAgentConnectOptions;
       readonly dispatcher: ClientDispatcher;
       readonly clientCapabilities: schema.ClientCapabilities;
-      readonly clientInfo: LocalAgentClientInfo;
+      readonly clientInfo: SpawnAgentClientInfo;
       readonly fatalErrorListeners: Set<
         (error: AgentUnauthenticatedError | AgentUsageLimitError) => void
       >;
@@ -348,7 +348,7 @@ export class LocalAgent {
         | AgentUsageLimitError
         | undefined;
     },
-  ): Promise<LocalAgent> {
+  ): Promise<SpawnAgent> {
     const adapterId = connectionResult.adapterId;
     const initializeTimeoutMs = init.options.initializeTimeoutMs ?? DEFAULT_INITIALIZE_TIMEOUT_MS;
 
@@ -375,7 +375,7 @@ export class LocalAgent {
       const fatal = init.getFirstFatalError?.();
       if (fatal) throw fatal;
       if (cause instanceof AgentInitTimeoutError) throw cause;
-      if (cause instanceof LocalAgentError) throw cause;
+      if (cause instanceof SpawnAgentError) throw cause;
       if (processExited !== undefined) {
         throw new AgentConnectionClosedError(
           adapterId,
@@ -405,7 +405,7 @@ export class LocalAgent {
       );
     }
 
-    const localAgent = new LocalAgent(
+    const agent = new SpawnAgent(
       connectionResult,
       init.options,
       init.dispatcher,
@@ -414,19 +414,19 @@ export class LocalAgent {
       init.clientInfo,
     );
 
-    init.fatalErrorListeners.add((error) => localAgent.#onFatalError(error));
+    init.fatalErrorListeners.add((error) => agent.#onFatalError(error));
 
     void connectionResult.closed.then((exit) => {
-      localAgent.#onSubprocessExit(exit.exitCode, exit.signal);
+      agent.#onSubprocessExit(exit.exitCode, exit.signal);
     });
 
-    return localAgent;
+    return agent;
   }
 
-  static #buildDispatcher(options: LocalAgentConnectOptions): {
+  static #buildDispatcher(options: SpawnAgentConnectOptions): {
     dispatcher: ClientDispatcher;
     clientCapabilities: schema.ClientCapabilities;
-    clientInfo: LocalAgentClientInfo;
+    clientInfo: SpawnAgentClientInfo;
     onFatalError: (error: AgentUnauthenticatedError | AgentUsageLimitError) => void;
     fatalErrorListeners: Set<(error: AgentUnauthenticatedError | AgentUsageLimitError) => void>;
     getFirstFatalError: () => AgentUnauthenticatedError | AgentUsageLimitError | undefined;
@@ -444,7 +444,7 @@ export class LocalAgent {
         : {}),
       ...(term ? { terminal: true } : {}),
     };
-    const clientInfo: LocalAgentClientInfo = options.clientInfo ?? {
+    const clientInfo: SpawnAgentClientInfo = options.clientInfo ?? {
       name: PACKAGE_NAME,
       title: PACKAGE_TITLE,
       version: PACKAGE_VERSION,
@@ -896,7 +896,7 @@ export class LocalAgent {
       } catch (cause) {
         const error = activeStream.cancelled
           ? new AgentCancelledError(this.id)
-          : cause instanceof LocalAgentError
+          : cause instanceof SpawnAgentError
             ? cause
             : isAuthRequiredJsonRpcError(cause)
               ? new AgentUnauthenticatedError(
@@ -970,7 +970,7 @@ export class LocalAgent {
 
   #assertOpen(): void {
     if (this.#closed) {
-      throw new AgentStreamError(this.id, "LocalAgent is closed");
+      throw new AgentStreamError(this.id, "SpawnAgent is closed");
     }
     if (this.#fatalError) {
       throw this.#fatalError;
@@ -1416,7 +1416,7 @@ const raceTimeout = <T>(
 interface InitializeRaceOptions {
   readonly protocolVersion: number;
   readonly clientCapabilities: schema.ClientCapabilities;
-  readonly clientInfo: LocalAgentClientInfo;
+  readonly clientInfo: SpawnAgentClientInfo;
   readonly timeoutMs: number;
 }
 

@@ -1,4 +1,4 @@
-# Contributing to use-local-agent
+# Contributing to spawn-agent
 
 Thanks for your interest in contributing! This document provides guidelines and instructions for contributing.
 
@@ -14,8 +14,8 @@ Thanks for your interest in contributing! This document provides guidelines and 
 1. Fork and clone the repository:
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/use-local-agent.git
-cd use-local-agent
+git clone https://github.com/YOUR_USERNAME/spawn-agent.git
+cd spawn-agent
 ```
 
 2. Install dependencies using [@antfu/ni](https://github.com/antfu/ni):

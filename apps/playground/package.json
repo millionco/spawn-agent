@@ -1,5 +1,5 @@
 {
-  "name": "@use-local-agent/playground",
+  "name": "@spawn-agent/playground",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "^0.20.0",
     "@wterm/dom": "^0.1.9",
-    "use-local-agent": "workspace:*",
+    "spawn-agent": "workspace:*",
     "ws": "^8.18.0"
   },
   "devDependencies": {

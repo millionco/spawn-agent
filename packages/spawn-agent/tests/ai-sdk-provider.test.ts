@@ -1,8 +1,8 @@
 import type { LanguageModelV3CallOptions, LanguageModelV3StreamPart } from "@ai-sdk/provider";
 import { NoSuchModelError } from "@ai-sdk/provider";
 import { describe, expect, it } from "vite-plus/test";
-import { LocalAgentLanguageModel } from "../src/ai-sdk/local-agent-language-model";
-import { createLocalAgentProvider, localAgent } from "../src/ai-sdk/provider";
+import { SpawnAgentLanguageModel } from "../src/ai-sdk/spawn-agent-language-model";
+import { createSpawnAgent, spawnAgent } from "../src/ai-sdk/provider";
 import { convertPromptToContentBlocks } from "../src/ai-sdk/convert-prompt";
 import { connectMockAgent, type MockAgentHandlers } from "../src/testing/mock-agent";
 
@@ -29,7 +29,7 @@ const buildModelWithMock = async (
 ) => {
   const session = await connectMockAgent(handlers);
   const sessionId = await session.agent.createSession();
-  const model = new LocalAgentLanguageModel({
+  const model = new SpawnAgentLanguageModel({
     modelId: "mock",
     acquire: async () => ({
       agent: session.agent,
@@ -107,28 +107,28 @@ describe("convertPromptToContentBlocks", () => {
   });
 });
 
-describe("createLocalAgentProvider", () => {
+describe("createSpawnAgent", () => {
   it("exposes ProviderV3 shape with specificationVersion 'v3'", () => {
-    expect(localAgent.specificationVersion).toBe("v3");
-    const model = localAgent("claude");
+    expect(spawnAgent.specificationVersion).toBe("v3");
+    const model = spawnAgent("claude");
     expect(model.specificationVersion).toBe("v3");
     expect(model.modelId).toBe("claude");
-    expect(model.provider).toBe("use-local-agent");
+    expect(model.provider).toBe("spawn-agent");
   });
 
   it("throws NoSuchModelError for unsupported model types", () => {
-    expect(() => localAgent.embeddingModel("any")).toThrow(NoSuchModelError);
-    expect(() => localAgent.imageModel("any")).toThrow(NoSuchModelError);
+    expect(() => spawnAgent.embeddingModel("any")).toThrow(NoSuchModelError);
+    expect(() => spawnAgent.imageModel("any")).toThrow(NoSuchModelError);
   });
 
   it("languageModel and call form return equivalent models", () => {
-    const fromCall = localAgent("codex");
-    const fromMethod = localAgent.languageModel("codex");
+    const fromCall = spawnAgent("codex");
+    const fromMethod = spawnAgent.languageModel("codex");
     expect(fromCall.modelId).toBe(fromMethod.modelId);
   });
 
   it("fromAdapter wires a custom adapter through to the model id", () => {
-    const provider = createLocalAgentProvider();
+    const provider = createSpawnAgent();
     const adapter = {
       id: "custom",
       displayName: "Custom",
@@ -139,7 +139,7 @@ describe("createLocalAgentProvider", () => {
   });
 });
 
-describe("LocalAgentLanguageModel.doGenerate", () => {
+describe("SpawnAgentLanguageModel.doGenerate", () => {
   it("returns reasoning, text, and tool-call content from a single turn", async () => {
     const { model, session } = await buildModelWithMock({
       newSession: () => ({ sessionId: "s1" }),
@@ -231,7 +231,7 @@ describe("LocalAgentLanguageModel.doGenerate", () => {
   });
 });
 
-describe("LocalAgentLanguageModel.doStream", () => {
+describe("SpawnAgentLanguageModel.doStream", () => {
   it("emits text-start/-delta/-end and a finish stream part", async () => {
     const { model, session } = await buildModelWithMock({
       newSession: () => ({ sessionId: "s1" }),
@@ -264,9 +264,7 @@ describe("LocalAgentLanguageModel.doStream", () => {
       expect(types).toContain("text-end");
       expect(types[types.length - 1]).toBe("finish");
       const deltas = parts.filter((part) => part.type === "text-delta");
-      expect(deltas.map((part) => (part as { delta: string }).delta).join("")).toBe(
-        "Hello world",
-      );
+      expect(deltas.map((part) => (part as { delta: string }).delta).join("")).toBe("Hello world");
       const finish = parts.find((part) => part.type === "finish");
       expect(finish).toBeDefined();
       if (finish && finish.type === "finish") {
@@ -286,9 +284,7 @@ describe("session-bound model (isSessionBound)", () => {
         newSession: () => ({ sessionId: "s-bound" }),
         prompt: async (request) => {
           promptCalls.push(
-            request.prompt.flatMap((part) =>
-              part.type === "text" ? [part.text] : [],
-            ),
+            request.prompt.flatMap((part) => (part.type === "text" ? [part.text] : [])),
           );
           return { stopReason: "end_turn" };
         },
@@ -310,25 +306,21 @@ describe("session-bound model (isSessionBound)", () => {
       });
       expect(promptCalls).toHaveLength(1);
       expect(promptCalls[0]).toEqual(["follow up"]);
-      const compatibility = result.warnings.find(
-        (warning) => warning.type === "compatibility",
-      );
+      const compatibility = result.warnings.find((warning) => warning.type === "compatibility");
       expect(compatibility?.feature).toBe("session-history-replay");
     } finally {
       await session.close();
     }
   });
 
-  it("forwards a slash command via providerOptions.useLocalAgent.command", async () => {
+  it("forwards a slash command via providerOptions.spawnAgent.command", async () => {
     const seenPrompts: string[][] = [];
     const { model, session } = await buildModelWithMock(
       {
         newSession: () => ({ sessionId: "s-cmd" }),
         prompt: async (request) => {
           seenPrompts.push(
-            request.prompt.flatMap((part) =>
-              part.type === "text" ? [part.text] : [],
-            ),
+            request.prompt.flatMap((part) => (part.type === "text" ? [part.text] : [])),
           );
           return { stopReason: "end_turn" };
         },
@@ -345,7 +337,7 @@ describe("session-bound model (isSessionBound)", () => {
           },
         ],
         providerOptions: {
-          useLocalAgent: { command: { name: "web", input: "agent client protocol" } },
+          spawnAgent: { command: { name: "web", input: "agent client protocol" } },
         },
       });
       expect(seenPrompts).toHaveLength(1);
@@ -361,8 +353,7 @@ describe("session-bound model (isSessionBound)", () => {
       {
         newSession: () => ({ sessionId: "s-cmd2" }),
         prompt: async (request) => {
-          for (const part of request.prompt)
-            if (part.type === "text") seen.push(part.text);
+          for (const part of request.prompt) if (part.type === "text") seen.push(part.text);
           return { stopReason: "end_turn" };
         },
       },
@@ -371,7 +362,7 @@ describe("session-bound model (isSessionBound)", () => {
     try {
       await model.doGenerate({
         prompt: [{ role: "user", content: [{ type: "text", text: "go" }] }],
-        providerOptions: { useLocalAgent: { command: "compact" } },
+        providerOptions: { spawnAgent: { command: "compact" } },
       });
       expect(seen.some((line) => line.startsWith("/compact"))).toBe(true);
     } finally {
@@ -441,7 +432,7 @@ describe("session-bound model (isSessionBound)", () => {
   });
 });
 
-describe("LocalAgentLanguageModel.doStream cancellation", () => {
+describe("SpawnAgentLanguageModel.doStream cancellation", () => {
   it("calls release exactly once when the prompt is aborted mid-stream", async () => {
     let releaseCount = 0;
     const { model, session } = await buildModelWithMock(
@@ -460,7 +451,7 @@ describe("LocalAgentLanguageModel.doStream cancellation", () => {
         },
         cancel: () => {},
       },
-      { releaseSpy: () => releaseCount += 1 },
+      { releaseSpy: () => (releaseCount += 1) },
     );
 
     try {

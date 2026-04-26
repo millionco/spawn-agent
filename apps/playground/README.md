@@ -1,11 +1,11 @@
-# `@use-local-agent/playground`
+# `@spawn-agent/playground`
 
-Local web playground for the `use-local-agent` library.
+Local web playground for the `spawn-agent` library.
 
 ```bash
 pnpm install
-pnpm --filter @use-local-agent/playground dev   # vite dev server
-pnpm --filter @use-local-agent/playground test  # playwright (node + browser)
+pnpm --filter @spawn-agent/playground dev   # vite dev server
+pnpm --filter @spawn-agent/playground test  # playwright (node + browser)
 ```
 
 ## What it does
@@ -44,7 +44,7 @@ handlers for them. Two examples:
 ### Filesystem
 
 ```ts
-const agent = await LocalAgent.connect("claude", {
+const agent = await SpawnAgent.connect("claude", {
   fileSystem: {
     readTextFile: async ({ path, line, limit }) => {
       const content = await readFile(path, "utf-8");
@@ -60,13 +60,13 @@ const agent = await LocalAgent.connect("claude", {
 
 ### Terminal (`terminal/*`)
 
-Pass `terminal: TerminalHandlers` to `LocalAgent.connect` to advertise
+Pass `terminal: TerminalHandlers` to `SpawnAgent.connect` to advertise
 `clientCapabilities.terminal = true` and forward the agent's
 `terminal/{create,output,wait_for_exit,kill,release}` calls. Always pair
 `createTerminal` with a deterministic `releaseTerminal` to free resources.
 
 ```ts
-const agent = await LocalAgent.connect("codex", {
+const agent = await SpawnAgent.connect("codex", {
   terminal: {
     createTerminal: async (params) => myShell.create(params),
     terminalOutput: async (params) => myShell.output(params),
@@ -102,6 +102,6 @@ Paths must be absolute; relative paths throw `AgentStreamError`.
 Run:
 
 ```bash
-pnpm --filter @use-local-agent/playground exec playwright test --project=node
-pnpm --filter @use-local-agent/playground exec playwright test --project=chromium
+pnpm --filter @spawn-agent/playground exec playwright test --project=node
+pnpm --filter @spawn-agent/playground exec playwright test --project=chromium
 ```

@@ -31,7 +31,9 @@ describe("per-session buffered update cap", () => {
     const textDeltas = events.filter((event) => event.type === "text-delta");
     expect(textDeltas.length).toBe(PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION);
     if (textDeltas[0]?.type === "text-delta") {
-      expect(textDeltas[0].text).toBe(`chunk-${overflow - PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION}`);
+      expect(textDeltas[0].text).toBe(
+        `chunk-${overflow - PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION}`,
+      );
     }
     await session.close();
   });

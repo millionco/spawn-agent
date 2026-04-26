@@ -5,7 +5,7 @@ import {
 } from "./constants";
 import { getJsonRpcErrorCode } from "./utils/json-rpc-error";
 
-export type LocalAgentErrorTag =
+export type SpawnAgentErrorTag =
   | "NotInstalled"
   | "Unauthenticated"
   | "UsageLimit"
@@ -24,25 +24,25 @@ export type LocalAgentErrorTag =
   | "InvalidContent"
   | "StdinClosed";
 
-export class LocalAgentError extends Error {
-  readonly _tag: LocalAgentErrorTag;
+export class SpawnAgentError extends Error {
+  readonly _tag: SpawnAgentErrorTag;
   readonly provider?: string;
   readonly cause?: unknown;
 
   constructor(
-    tag: LocalAgentErrorTag,
+    tag: SpawnAgentErrorTag,
     message: string,
     options?: { provider?: string; cause?: unknown },
   ) {
     super(message);
-    this.name = "LocalAgentError";
+    this.name = "SpawnAgentError";
     this._tag = tag;
     this.provider = options?.provider;
     this.cause = options?.cause;
   }
 }
 
-export class AgentNotInstalledError extends LocalAgentError {
+export class AgentNotInstalledError extends SpawnAgentError {
   readonly install?: string;
   constructor(provider: string, message: string, install?: string) {
     super("NotInstalled", message, { provider });
@@ -51,7 +51,7 @@ export class AgentNotInstalledError extends LocalAgentError {
   }
 }
 
-export class AgentUnauthenticatedError extends LocalAgentError {
+export class AgentUnauthenticatedError extends SpawnAgentError {
   readonly loginCommand?: string;
   constructor(provider: string, message: string, loginCommand?: string) {
     super("Unauthenticated", message, { provider });
@@ -60,21 +60,21 @@ export class AgentUnauthenticatedError extends LocalAgentError {
   }
 }
 
-export class AgentUsageLimitError extends LocalAgentError {
+export class AgentUsageLimitError extends SpawnAgentError {
   constructor(provider: string, message?: string) {
     super("UsageLimit", message ?? `Usage limits exceeded for ${provider}.`, { provider });
     this.name = "AgentUsageLimitError";
   }
 }
 
-export class AgentSpawnError extends LocalAgentError {
+export class AgentSpawnError extends SpawnAgentError {
   constructor(provider: string, cause: unknown) {
     super("Spawn", `Failed to spawn ${provider}: ${stringifyCause(cause)}`, { provider, cause });
     this.name = "AgentSpawnError";
   }
 }
 
-export class AgentInitError extends LocalAgentError {
+export class AgentInitError extends SpawnAgentError {
   constructor(provider: string, cause: unknown) {
     super("Init", `ACP initialize failed for ${provider}: ${stringifyCause(cause)}`, {
       provider,
@@ -84,7 +84,7 @@ export class AgentInitError extends LocalAgentError {
   }
 }
 
-export class AgentSessionCreateError extends LocalAgentError {
+export class AgentSessionCreateError extends SpawnAgentError {
   constructor(provider: string, cause: unknown) {
     super("SessionCreate", `Failed to create session: ${stringifyCause(cause)}`, {
       provider,
@@ -94,21 +94,21 @@ export class AgentSessionCreateError extends LocalAgentError {
   }
 }
 
-export class AgentSessionLoadError extends LocalAgentError {
+export class AgentSessionLoadError extends SpawnAgentError {
   constructor(provider: string, cause: unknown) {
     super("SessionLoad", `Failed to load session: ${stringifyCause(cause)}`, { provider, cause });
     this.name = "AgentSessionLoadError";
   }
 }
 
-export class AgentStreamError extends LocalAgentError {
+export class AgentStreamError extends SpawnAgentError {
   constructor(provider: string, cause: unknown) {
     super("Stream", `Stream failed: ${stringifyCause(cause)}`, { provider, cause });
     this.name = "AgentStreamError";
   }
 }
 
-export class AgentInactivityError extends LocalAgentError {
+export class AgentInactivityError extends SpawnAgentError {
   readonly sessionId: string;
   readonly elapsedMs: number;
   constructor(provider: string, sessionId: string, elapsedMs: number) {
@@ -123,7 +123,7 @@ export class AgentInactivityError extends LocalAgentError {
   }
 }
 
-export class AdapterNotFoundError extends LocalAgentError {
+export class AdapterNotFoundError extends SpawnAgentError {
   readonly packageName: string;
   constructor(packageName: string, cause?: unknown) {
     super("AdapterNotFound", `Adapter package not resolvable: ${packageName}`, { cause });
@@ -132,14 +132,14 @@ export class AdapterNotFoundError extends LocalAgentError {
   }
 }
 
-export class AgentCancelledError extends LocalAgentError {
+export class AgentCancelledError extends SpawnAgentError {
   constructor(provider: string) {
     super("Cancelled", `${provider} stream cancelled`, { provider });
     this.name = "AgentCancelledError";
   }
 }
 
-export class CapabilityNotSupportedError extends LocalAgentError {
+export class CapabilityNotSupportedError extends SpawnAgentError {
   readonly capability: string;
   constructor(provider: string, capability: string) {
     super(
@@ -152,7 +152,7 @@ export class CapabilityNotSupportedError extends LocalAgentError {
   }
 }
 
-export class AgentConnectionClosedError extends LocalAgentError {
+export class AgentConnectionClosedError extends SpawnAgentError {
   readonly exitCode: number | null;
   readonly signal: NodeJS.Signals | null;
   readonly stderrTail: string;
@@ -176,7 +176,7 @@ export class AgentConnectionClosedError extends LocalAgentError {
   }
 }
 
-export class AgentInitTimeoutError extends LocalAgentError {
+export class AgentInitTimeoutError extends SpawnAgentError {
   readonly timeoutMs: number;
   constructor(provider: string, timeoutMs: number) {
     super("InitTimeout", `${provider} did not respond to initialize within ${timeoutMs}ms`, {
@@ -187,7 +187,7 @@ export class AgentInitTimeoutError extends LocalAgentError {
   }
 }
 
-export class ProtocolVersionMismatchError extends LocalAgentError {
+export class ProtocolVersionMismatchError extends SpawnAgentError {
   readonly clientVersion: number;
   readonly agentVersion: number;
   constructor(provider: string, clientVersion: number, agentVersion: number) {
@@ -202,7 +202,7 @@ export class ProtocolVersionMismatchError extends LocalAgentError {
   }
 }
 
-export class AgentStdinClosedError extends LocalAgentError {
+export class AgentStdinClosedError extends SpawnAgentError {
   constructor(provider: string, cause?: unknown) {
     super("StdinClosed", `Cannot write to ${provider} stdin: subprocess has exited`, {
       provider,
@@ -212,7 +212,7 @@ export class AgentStdinClosedError extends LocalAgentError {
   }
 }
 
-export class InvalidPromptContentError extends LocalAgentError {
+export class InvalidPromptContentError extends SpawnAgentError {
   readonly contentType: string;
   readonly capability: string;
   constructor(provider: string, contentType: string, capability: string) {

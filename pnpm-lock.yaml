@@ -39,9 +39,9 @@ importers:
       '@wterm/dom':
         specifier: ^0.1.9
         version: 0.1.9
-      use-local-agent:
+      spawn-agent:
         specifier: workspace:*
-        version: link:../../packages/use-local-agent
+        version: link:../../packages/spawn-agent
       ws:
         specifier: ^8.18.0
         version: 8.20.0
@@ -62,7 +62,7 @@ importers:
         specifier: npm:@voidzero-dev/vite-plus-core
         version: '@voidzero-dev/vite-plus-core@0.1.19(@types/node@22.19.17)(typescript@5.9.3)'
 
-  packages/use-local-agent:
+  packages/spawn-agent:
     dependencies:
       '@agentclientprotocol/claude-agent-acp':
         specifier: ^0.24.0

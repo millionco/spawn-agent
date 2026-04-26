@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { AgentAdapter } from "../src/adapter";
-import { AgentConnectionClosedError, AgentSpawnError, LocalAgentError } from "../src/errors";
-import { LocalAgent } from "../src/local-agent";
+import { AgentConnectionClosedError, AgentSpawnError, SpawnAgentError } from "../src/errors";
+import { SpawnAgent } from "../src/spawn-agent";
 import { withSpawnFailure } from "../src/testing/mock-agent";
 
 const missingBinAdapter = (): AgentAdapter => withSpawnFailure();
@@ -25,7 +25,7 @@ describe("spawn / init fast-fail", () => {
     process.on("unhandledRejection", onUnhandled);
     try {
       await expect(
-        LocalAgent.connect(missingBinAdapter(), {
+        SpawnAgent.connect(missingBinAdapter(), {
           inactivityTimeoutMs: 0,
           initializeTimeoutMs: 30_000,
         }),
@@ -40,11 +40,11 @@ describe("spawn / init fast-fail", () => {
   it("subprocess exit before initialize raises AgentConnectionClosedError quickly", async () => {
     const start = Date.now();
     await expect(
-      LocalAgent.connect(exitImmediatelyAdapter(), {
+      SpawnAgent.connect(exitImmediatelyAdapter(), {
         inactivityTimeoutMs: 0,
         initializeTimeoutMs: 30_000,
       }),
-    ).rejects.toBeInstanceOf(LocalAgentError);
+    ).rejects.toBeInstanceOf(SpawnAgentError);
     const elapsed = Date.now() - start;
     expect(elapsed).toBeLessThan(2_000);
   });
@@ -52,7 +52,7 @@ describe("spawn / init fast-fail", () => {
   it("subprocess exit before initialize: error tagged ConnectionClosed", async () => {
     let thrown: unknown;
     try {
-      await LocalAgent.connect(exitImmediatelyAdapter(), {
+      await SpawnAgent.connect(exitImmediatelyAdapter(), {
         inactivityTimeoutMs: 0,
         initializeTimeoutMs: 30_000,
       });

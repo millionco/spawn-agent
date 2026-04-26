@@ -14,7 +14,7 @@ import {
   AgentUsageLimitError,
   InvalidPromptContentError,
 } from "../src/errors";
-import { LocalAgent } from "../src/local-agent";
+import { SpawnAgent } from "../src/spawn-agent";
 import { connectMockAgent } from "../src/testing/mock-agent";
 import type { AgentEvent, SessionId } from "../src/types";
 import { appendCapped } from "../src/utils/cap-buffer";
@@ -365,13 +365,13 @@ describe("reliability: init races against subprocess exit", () => {
       stderrTail: "boom",
     });
     const { dispatcher, clientCapabilities, clientInfo, fatalErrorListeners, getFirstFatalError } =
-      LocalAgent.buildDispatcher({});
+      SpawnAgent.buildDispatcher({});
 
     setTimeout(() => connectionResult.resolveExit({ exitCode: 7, signal: null }), 25);
 
     const start = Date.now();
     await expect(
-      LocalAgent.fromConnectResult(connectionResult, {
+      SpawnAgent.fromConnectResult(connectionResult, {
         options: { initializeTimeoutMs: 30_000 },
         dispatcher,
         clientCapabilities,
@@ -386,10 +386,10 @@ describe("reliability: init races against subprocess exit", () => {
   it("preserves AgentInitTimeoutError when no subprocess exit happens", async () => {
     const { connectionResult } = buildManualConnect({ initializeBehavior: "hang" });
     const { dispatcher, clientCapabilities, clientInfo, fatalErrorListeners, getFirstFatalError } =
-      LocalAgent.buildDispatcher({});
+      SpawnAgent.buildDispatcher({});
 
     await expect(
-      LocalAgent.fromConnectResult(connectionResult, {
+      SpawnAgent.fromConnectResult(connectionResult, {
         options: { initializeTimeoutMs: 50 },
         dispatcher,
         clientCapabilities,
@@ -411,12 +411,12 @@ describe("reliability: fatal stderr during init", () => {
       fatalErrorListeners,
       onFatalError,
       getFirstFatalError,
-    } = LocalAgent.buildDispatcher({});
+    } = SpawnAgent.buildDispatcher({});
 
     onFatalError(new AgentUnauthenticatedError("manual", "boot-time auth failure"));
 
     await expect(
-      LocalAgent.fromConnectResult(connectionResult, {
+      SpawnAgent.fromConnectResult(connectionResult, {
         options: { initializeTimeoutMs: 1_000 },
         dispatcher,
         clientCapabilities,
@@ -436,12 +436,12 @@ describe("reliability: fatal stderr during init", () => {
       fatalErrorListeners,
       onFatalError,
       getFirstFatalError,
-    } = LocalAgent.buildDispatcher({});
+    } = SpawnAgent.buildDispatcher({});
 
     onFatalError(new AgentUsageLimitError("manual", "limits exceeded for plan"));
 
     await expect(
-      LocalAgent.fromConnectResult(connectionResult, {
+      SpawnAgent.fromConnectResult(connectionResult, {
         options: { initializeTimeoutMs: 1_000 },
         dispatcher,
         clientCapabilities,

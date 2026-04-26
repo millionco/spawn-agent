@@ -7,9 +7,9 @@
   "type": "module",
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev --filter=@use-local-agent/playground",
-    "test": "turbo run test --filter=use-local-agent",
-    "test:e2e": "pnpm --filter @use-local-agent/playground test",
+    "dev": "turbo run dev --filter=@spawn-agent/playground",
+    "test": "turbo run test --filter=spawn-agent",
+    "test:e2e": "pnpm --filter @spawn-agent/playground test",
     "typecheck": "turbo run typecheck",
     "lint": "vp lint",
     "lint:fix": "vp lint --fix",

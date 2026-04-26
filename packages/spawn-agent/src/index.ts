@@ -1,23 +1,23 @@
 export {
-  LocalAgent,
-  type LocalAgentClientInfo,
-  type LocalAgentConnectOptions,
+  SpawnAgent,
+  type SpawnAgentClientInfo,
+  type SpawnAgentConnectOptions,
   type FileSystemHandlers,
   type TerminalHandlers,
-} from "./local-agent";
+} from "./spawn-agent";
 
 export { connect, type ConnectOptions, type ConnectResult } from "./connect";
 
 export {
-  createLocalAgentProvider,
-  createLocalAgentSession,
-  localAgent,
-  LocalAgentLanguageModel,
-  type LocalAgentLanguageModelConfig,
-  type LocalAgentProvider,
-  type LocalAgentProviderSettings,
-  type LocalAgentSession,
-  type LocalAgentSessionOptions,
+  createSpawnAgent,
+  createSpawnAgentSession,
+  spawnAgent,
+  SpawnAgentLanguageModel,
+  type SpawnAgentLanguageModelConfig,
+  type SpawnAgentProvider,
+  type SpawnAgentProviderSettings,
+  type SpawnAgentSession,
+  type SpawnAgentSessionOptions,
 } from "./ai-sdk";
 
 export type { AgentAdapter, AdapterFactoryOptions, ResolvedAdapter } from "./adapter";
@@ -85,11 +85,11 @@ export {
   AgentUsageLimitError,
   CapabilityNotSupportedError,
   InvalidPromptContentError,
-  LocalAgentError,
   ProtocolVersionMismatchError,
+  SpawnAgentError,
   isAuthRequiredJsonRpcError,
   isMethodNotFoundJsonRpcError,
-  type LocalAgentErrorTag,
+  type SpawnAgentErrorTag,
 } from "./errors";
 
 export * as adapters from "./adapters";

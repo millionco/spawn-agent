@@ -34,7 +34,7 @@ import {
   ClientSideConnection as ClientSideConnectionCtor,
   ndJsonStream,
 } from "@agentclientprotocol/sdk";
-import { LocalAgent, type LocalAgentConnectOptions } from "../local-agent";
+import { SpawnAgent, type SpawnAgentConnectOptions } from "../spawn-agent";
 import type { ConnectResult } from "../connect";
 
 export interface MockAgentHandlers {
@@ -76,13 +76,13 @@ export interface MockAgentHandlers {
   extMethod?: (request: ExtRequest) => ExtResponse | Promise<ExtResponse>;
 }
 
-export interface ConnectMockAgentOptions extends LocalAgentConnectOptions {
+export interface ConnectMockAgentOptions extends SpawnAgentConnectOptions {
   readonly adapterId?: string;
   readonly displayName?: string;
 }
 
 export interface MockAgentSession {
-  readonly agent: LocalAgent;
+  readonly agent: SpawnAgent;
   readonly mockConnection: AgentSideConnection;
   close(): Promise<void>;
 }
@@ -219,7 +219,7 @@ export const connectMockAgent = async (
   );
 
   const { dispatcher, clientCapabilities, clientInfo, fatalErrorListeners, getFirstFatalError } =
-    LocalAgent.buildDispatcher(options);
+    SpawnAgent.buildDispatcher(options);
 
   const connection = new ClientSideConnectionCtor(
     () => ({
@@ -257,7 +257,7 @@ export const connectMockAgent = async (
     },
   };
 
-  const localAgent = await LocalAgent.fromConnectResult(connectionResult, {
+  const agent = await SpawnAgent.fromConnectResult(connectionResult, {
     options,
     dispatcher,
     clientCapabilities,
@@ -267,10 +267,10 @@ export const connectMockAgent = async (
   });
 
   return {
-    agent: localAgent,
+    agent,
     mockConnection,
     close: async () => {
-      await localAgent.close();
+      await agent.close();
     },
   };
 };
@@ -278,7 +278,7 @@ export const connectMockAgent = async (
 /**
  * Returns an `AgentAdapter` whose `resolve()` always points at a binary that
  * does not exist, so spawning it raises ENOENT. Useful for asserting that
- * `LocalAgent.connect` surfaces `AgentSpawnError` cleanly without leaking
+ * `SpawnAgent.connect` surfaces `AgentSpawnError` cleanly without leaking
  * unhandled rejections.
  */
 export const withSpawnFailure = (

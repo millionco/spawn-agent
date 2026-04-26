@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { LocalAgent, type AgentAdapter, type AgentEvent, type SessionId } from "use-local-agent";
+import { SpawnAgent, type AgentAdapter, type AgentEvent, type SessionId } from "spawn-agent";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const echoAgentPath = resolve(here, "../src/echo-agent.mjs");
@@ -24,7 +24,7 @@ const collect = async (events: AsyncIterable<AgentEvent>): Promise<readonly Agen
 
 test.describe("e2e: real subprocess", () => {
   test("initialize negotiates capabilities and exposes agent info", async () => {
-    const agent = await LocalAgent.connect(adapter, {
+    const agent = await SpawnAgent.connect(adapter, {
       cwd: process.cwd(),
       inactivityTimeoutMs: 0,
     });
@@ -36,7 +36,7 @@ test.describe("e2e: real subprocess", () => {
   });
 
   test("prompt streams text deltas through real stdio", async () => {
-    const agent = await LocalAgent.connect(adapter, {
+    const agent = await SpawnAgent.connect(adapter, {
       cwd: process.cwd(),
       inactivityTimeoutMs: 0,
     });
@@ -58,7 +58,7 @@ test.describe("e2e: real subprocess", () => {
   });
 
   test("emits synthetic config-options from newSession on first prompt", async () => {
-    const agent = await LocalAgent.connect(adapter, {
+    const agent = await SpawnAgent.connect(adapter, {
       cwd: process.cwd(),
       inactivityTimeoutMs: 0,
     });
@@ -73,7 +73,7 @@ test.describe("e2e: real subprocess", () => {
   });
 
   test("handles tool_call and tool_call_update", async () => {
-    const agent = await LocalAgent.connect(adapter, {
+    const agent = await SpawnAgent.connect(adapter, {
       cwd: process.cwd(),
       inactivityTimeoutMs: 0,
     });
@@ -88,7 +88,7 @@ test.describe("e2e: real subprocess", () => {
   });
 
   test("usage_update produces typed usage event", async () => {
-    const agent = await LocalAgent.connect(adapter, {
+    const agent = await SpawnAgent.connect(adapter, {
       cwd: process.cwd(),
       inactivityTimeoutMs: 0,
     });
@@ -104,8 +104,8 @@ test.describe("e2e: real subprocess", () => {
   });
 
   test("auth_required JSON-RPC error becomes AgentUnauthenticatedError", async () => {
-    const { AgentUnauthenticatedError } = await import("use-local-agent");
-    const agent = await LocalAgent.connect(adapter, {
+    const { AgentUnauthenticatedError } = await import("spawn-agent");
+    const agent = await SpawnAgent.connect(adapter, {
       cwd: process.cwd(),
       inactivityTimeoutMs: 0,
     });
@@ -116,7 +116,7 @@ test.describe("e2e: real subprocess", () => {
   });
 
   test("session/cancel resolves with cancelled stop reason", async () => {
-    const agent = await LocalAgent.connect(adapter, {
+    const agent = await SpawnAgent.connect(adapter, {
       cwd: process.cwd(),
       inactivityTimeoutMs: 0,
     });
@@ -129,8 +129,8 @@ test.describe("e2e: real subprocess", () => {
   });
 
   test("subprocess exit fails active stream with AgentConnectionClosedError", async () => {
-    const { AgentConnectionClosedError, AgentStreamError } = await import("use-local-agent");
-    const agent = await LocalAgent.connect(adapter, {
+    const { AgentConnectionClosedError, AgentStreamError } = await import("spawn-agent");
+    const agent = await SpawnAgent.connect(adapter, {
       cwd: process.cwd(),
       inactivityTimeoutMs: 0,
     });
