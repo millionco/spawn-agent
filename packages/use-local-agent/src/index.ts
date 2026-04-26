@@ -10,11 +10,14 @@ export { connect, type ConnectOptions, type ConnectResult } from "./connect";
 
 export {
   createLocalAgentProvider,
+  createLocalAgentSession,
   localAgent,
   LocalAgentLanguageModel,
   type LocalAgentLanguageModelConfig,
   type LocalAgentProvider,
   type LocalAgentProviderSettings,
+  type LocalAgentSession,
+  type LocalAgentSessionOptions,
 } from "./ai-sdk";
 
 export type { AgentAdapter, AdapterFactoryOptions, ResolvedAdapter } from "./adapter";

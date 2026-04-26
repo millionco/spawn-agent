@@ -23,11 +23,20 @@ const collectStream = async (
   return parts;
 };
 
-const buildModelWithMock = async (handlers: MockAgentHandlers) => {
+const buildModelWithMock = async (
+  handlers: MockAgentHandlers,
+  modelOptions: { historyAlreadyApplied?: boolean } = {},
+) => {
   const session = await connectMockAgent(handlers);
+  const sessionId = await session.agent.createSession();
   const model = new LocalAgentLanguageModel({
     modelId: "mock",
-    connect: async () => session.agent,
+    acquire: async () => ({
+      agent: session.agent,
+      sessionId,
+      historyAlreadyApplied: modelOptions.historyAlreadyApplied ?? false,
+      release: async () => {},
+    }),
   });
   return { model, session };
 };
@@ -263,6 +272,108 @@ describe("LocalAgentLanguageModel.doStream", () => {
       if (finish && finish.type === "finish") {
         expect(finish.finishReason.unified).toBe("stop");
       }
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe("session-bound model (historyAlreadyApplied)", () => {
+  it("only forwards the trailing user message and skips prior history", async () => {
+    const promptCalls: string[][] = [];
+    const { model, session } = await buildModelWithMock(
+      {
+        newSession: () => ({ sessionId: "s-bound" }),
+        prompt: async (request) => {
+          promptCalls.push(
+            request.prompt.flatMap((part) =>
+              part.type === "text" ? [part.text] : [],
+            ),
+          );
+          return { stopReason: "end_turn" };
+        },
+      },
+      { historyAlreadyApplied: true },
+    );
+
+    try {
+      const result = await model.doGenerate({
+        prompt: [
+          { role: "system", content: "Be terse." },
+          { role: "user", content: [{ type: "text", text: "first" }] },
+          {
+            role: "assistant",
+            content: [{ type: "text", text: "first reply" }],
+          },
+          { role: "user", content: [{ type: "text", text: "follow up" }] },
+        ],
+      });
+      expect(promptCalls).toHaveLength(1);
+      expect(promptCalls[0]).toEqual(["follow up"]);
+      const compatibility = result.warnings.find(
+        (warning) => warning.type === "compatibility",
+      );
+      expect(compatibility?.feature).toBe("session-history-replay");
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("forwards a slash command via providerOptions.useLocalAgent.command", async () => {
+    const seenPrompts: string[][] = [];
+    const { model, session } = await buildModelWithMock(
+      {
+        newSession: () => ({ sessionId: "s-cmd" }),
+        prompt: async (request) => {
+          seenPrompts.push(
+            request.prompt.flatMap((part) =>
+              part.type === "text" ? [part.text] : [],
+            ),
+          );
+          return { stopReason: "end_turn" };
+        },
+      },
+      { historyAlreadyApplied: true },
+    );
+
+    try {
+      await model.doGenerate({
+        prompt: [
+          {
+            role: "user",
+            content: [{ type: "text", text: "agent client protocol" }],
+          },
+        ],
+        providerOptions: {
+          useLocalAgent: { command: { name: "web", input: "agent client protocol" } },
+        },
+      });
+      expect(seenPrompts).toHaveLength(1);
+      expect(seenPrompts[0][0]).toMatch(/^\/web agent client protocol/);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("supports the bare-string command form", async () => {
+    const seen: string[] = [];
+    const { model, session } = await buildModelWithMock(
+      {
+        newSession: () => ({ sessionId: "s-cmd2" }),
+        prompt: async (request) => {
+          for (const part of request.prompt)
+            if (part.type === "text") seen.push(part.text);
+          return { stopReason: "end_turn" };
+        },
+      },
+      { historyAlreadyApplied: true },
+    );
+    try {
+      await model.doGenerate({
+        prompt: [{ role: "user", content: [{ type: "text", text: "go" }] }],
+        providerOptions: { useLocalAgent: { command: "compact" } },
+      });
+      expect(seen.some((line) => line.startsWith("/compact"))).toBe(true);
     } finally {
       await session.close();
     }

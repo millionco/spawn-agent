@@ -5,7 +5,7 @@
 
 An API for accessing any locally-installed coding agent
 
-A [Vercel AI SDK](https://ai-sdk.dev) provider that runs Claude Code, Codex, Cursor, GitHub Copilot, Gemini, OpenCode, Factory Droid, or Pi as a subprocess and streams over the [Agent Client Protocol](https://agentclientprotocol.com). No API keys, no hosted billing.
+A [Vercel AI SDK](https://ai-sdk.dev) provider that runs Claude Code, Codex, Cursor, GitHub Copilot, Gemini, OpenCode, Factory Droid, or Pi as a subprocess and streams over the [Agent Client Protocol](https://agentclientprotocol.com).
 
 ## Install
 
@@ -85,19 +85,26 @@ For a custom ACP-speaking subprocess, use `localAgent.fromAdapter(...)`.
 
 ## Stateful sessions
 
-`streamText` is one-shot. For multi-turn sessions, human-in-the-loop permission prompts, slash commands, or session resume, drop down to `LocalAgent`:
+For multi-turn conversations on a single subprocess, use `createLocalAgentSession`. Each `streamText` call against `session.model` sends one `session/prompt` turn, so the agent's conversation memory is preserved across turns:
 
 ```ts
-import { LocalAgent } from "use-local-agent";
+import { streamText } from "ai";
+import { createLocalAgentSession } from "use-local-agent";
 
-await using agent = await LocalAgent.connect("codex", { permission: "stream" });
-const sessionId = await agent.createSession();
+await using session = await createLocalAgentSession("codex");
 
-await agent.prompt(sessionId, { prompt: "list TODOs" });
-await agent.prompt(sessionId, { command: { name: "web", input: "..." } });
+await streamText({ model: session.model, prompt: "list TODOs" });
+await streamText({ model: session.model, prompt: "now fix the highest one" });
+
+// slash commands via providerOptions
+await streamText({
+  model: session.model,
+  prompt: "agent client protocol",
+  providerOptions: { useLocalAgent: { command: "web" } },
+});
 ```
 
-See [`src/index.ts`](https://github.com/millionco/use-local-agent/blob/main/packages/use-local-agent/src/index.ts) for the full API.
+For human-in-the-loop permission prompts, terminal handlers, and session resume, the `session.agent` field exposes the underlying `LocalAgent`. See [`src/index.ts`](https://github.com/millionco/use-local-agent/blob/main/packages/use-local-agent/src/index.ts) for the full API.
 
 ## Contributing
 

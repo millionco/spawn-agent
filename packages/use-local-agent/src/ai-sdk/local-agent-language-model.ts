@@ -10,26 +10,48 @@ import type {
   LanguageModelV3Usage,
 } from "@ai-sdk/provider";
 import { generateId } from "@ai-sdk/provider-utils";
-import { LocalAgent } from "../local-agent";
-import type { StopReason, UsageReport } from "../types";
+import type { LocalAgent } from "../local-agent";
+import type { SessionId, SlashCommandInput, StopReason, UsageReport } from "../types";
 import { convertPromptToContentBlocks } from "./convert-prompt";
 
 const PROVIDER_NAME = "use-local-agent";
+const PROVIDER_KEY = "useLocalAgent";
+
+export interface AcquiredSession {
+  readonly agent: LocalAgent;
+  readonly sessionId: SessionId;
+  /**
+   * Whether the model should treat the prompt's history as already known to
+   * the session (`true`) or as a fresh single-turn payload (`false`).
+   *
+   * In "bound" mode (`historyAlreadyApplied: true`) only the trailing user
+   * message is sent over `session/prompt`; older messages are assumed to live
+   * in the agent's session memory already.
+   */
+  readonly historyAlreadyApplied: boolean;
+  /**
+   * Cleanup hook called after the turn completes (success, error, or abort).
+   * For one-shot models this disposes the underlying `LocalAgent`. For
+   * session-bound models this is a no-op so the same session can be reused.
+   */
+  release(): Promise<void>;
+}
 
 export interface LocalAgentLanguageModelConfig {
   readonly modelId: string;
   /**
-   * Async factory that produces a fresh `LocalAgent` for a single turn. The
-   * model owns the agent's lifecycle and will `close()` it after the turn
-   * completes (success, error, or abort). The factory receives the resolved
-   * system prompt extracted from the AI SDK prompt messages so callers can
-   * forward it as a `LocalAgentConnectOptions.systemPrompt`.
+   * Async factory that returns the `LocalAgent` + session this turn should
+   * run on.
    */
-  readonly connect: (input: { systemPrompt: string | undefined }) => Promise<LocalAgent>;
+  readonly acquire: (input: { systemPrompt: string | undefined }) => Promise<AcquiredSession>;
   /**
    * Override the provider name reported on the model (default `use-local-agent`).
    */
   readonly provider?: string;
+}
+
+interface LocalAgentProviderOptions {
+  readonly command?: SlashCommandInput | string;
 }
 
 export class LocalAgentLanguageModel implements LanguageModelV3 {
@@ -38,22 +60,26 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
   readonly modelId: string;
   readonly supportedUrls: Record<string, RegExp[]> = {};
 
-  readonly #connect: LocalAgentLanguageModelConfig["connect"];
+  readonly #acquire: LocalAgentLanguageModelConfig["acquire"];
 
   constructor(config: LocalAgentLanguageModelConfig) {
     this.modelId = config.modelId;
     this.provider = config.provider ?? PROVIDER_NAME;
-    this.#connect = config.connect;
+    this.#acquire = config.acquire;
   }
 
   async doGenerate(options: LanguageModelV3CallOptions): Promise<LanguageModelV3GenerateResult> {
-    const { systemPrompt, blocks, warnings } = convertPromptToContentBlocks(options.prompt);
-    const allWarnings = [...warnings, ...callOptionWarnings(options)];
-    const agent = await this.#connect({ systemPrompt });
+    const command = parseCommand(providerOptionsFor(options).command);
+    const initialConversion = convertPromptToContentBlocks(options.prompt);
+    const acquired = await this.#acquire({ systemPrompt: initialConversion.systemPrompt });
+    const conversion = acquired.historyAlreadyApplied
+      ? convertPromptToContentBlocks(options.prompt, { lastUserOnly: true })
+      : initialConversion;
+    const allWarnings = [...conversion.warnings, ...callOptionWarnings(options)];
     try {
-      const sessionId = await agent.createSession();
-      const stream = agent.prompt(sessionId, {
-        prompt: blocks,
+      const stream = acquired.agent.prompt(acquired.sessionId, {
+        prompt: conversion.blocks,
+        ...(command ? { command } : {}),
         ...(options.abortSignal ? { signal: options.abortSignal } : {}),
       });
       const toolCalls: LanguageModelV3Content[] = [];
@@ -85,30 +111,36 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
         response: { id: result.sessionId },
       };
     } finally {
-      await agent.close();
+      await acquired.release();
     }
   }
 
   async doStream(options: LanguageModelV3CallOptions): Promise<LanguageModelV3StreamResult> {
-    const { systemPrompt, blocks, warnings } = convertPromptToContentBlocks(options.prompt);
-    const allWarnings = [...warnings, ...callOptionWarnings(options)];
-    const promptBlocks = blocks;
+    const command = parseCommand(providerOptionsFor(options).command);
+    const initialConversion = convertPromptToContentBlocks(options.prompt);
+    const optionWarnings = callOptionWarnings(options);
     const abortSignal = options.abortSignal;
-    const connectAgent = this.#connect;
+    const acquire = this.#acquire;
     const includeRaw = options.includeRawChunks;
 
     const stream = new ReadableStream<LanguageModelV3StreamPart>({
       async start(controller) {
-        controller.enqueue({ type: "stream-start", warnings: allWarnings });
-        let agent: LocalAgent | undefined;
+        let acquired: AcquiredSession | undefined;
         let textBlockId: string | undefined;
         let reasoningBlockId: string | undefined;
         try {
-          agent = await connectAgent({ systemPrompt });
-          const sessionId = await agent.createSession();
-          controller.enqueue({ type: "response-metadata", id: sessionId });
-          const turn = agent.prompt(sessionId, {
-            prompt: promptBlocks,
+          acquired = await acquire({ systemPrompt: initialConversion.systemPrompt });
+          const conversion = acquired.historyAlreadyApplied
+            ? convertPromptToContentBlocks(options.prompt, { lastUserOnly: true })
+            : initialConversion;
+          controller.enqueue({
+            type: "stream-start",
+            warnings: [...conversion.warnings, ...optionWarnings],
+          });
+          controller.enqueue({ type: "response-metadata", id: acquired.sessionId });
+          const turn = acquired.agent.prompt(acquired.sessionId, {
+            prompt: conversion.blocks,
+            ...(command ? { command } : {}),
             ...(abortSignal ? { signal: abortSignal } : {}),
           });
           for await (const event of turn) {
@@ -187,15 +219,25 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
           controller.enqueue({ type: "error", error: cause });
           controller.close();
         } finally {
-          if (agent) await agent.close();
+          if (acquired) await acquired.release();
         }
       },
     });
 
     return { stream };
   }
-
 }
+
+const providerOptionsFor = (options: LanguageModelV3CallOptions): LocalAgentProviderOptions =>
+  (options.providerOptions?.[PROVIDER_KEY] ?? {}) as LocalAgentProviderOptions;
+
+const parseCommand = (
+  raw: SlashCommandInput | string | undefined,
+): SlashCommandInput | undefined => {
+  if (raw === undefined) return undefined;
+  if (typeof raw === "string") return { name: raw };
+  return raw;
+};
 
 const stringifyInput = (input: unknown): string => {
   if (input === undefined || input === null) return "{}";
