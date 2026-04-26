@@ -17,6 +17,9 @@ export const PACKAGE_NAME = "use-local-agent";
 export const PACKAGE_VERSION = "0.0.0";
 export const PACKAGE_TITLE = "Use Local Agent";
 
+export const AI_SDK_PROVIDER_NAME = "use-local-agent";
+export const AI_SDK_PROVIDER_OPTIONS_KEY = "useLocalAgent";
+
 export const SUPPORTED_AGENT_IDS = [
   "claude",
   "codex",

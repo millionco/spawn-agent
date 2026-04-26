@@ -25,7 +25,7 @@ const collectStream = async (
 
 const buildModelWithMock = async (
   handlers: MockAgentHandlers,
-  modelOptions: { historyAlreadyApplied?: boolean } = {},
+  modelOptions: { isSessionBound?: boolean; releaseSpy?: () => void } = {},
 ) => {
   const session = await connectMockAgent(handlers);
   const sessionId = await session.agent.createSession();
@@ -34,8 +34,8 @@ const buildModelWithMock = async (
     acquire: async () => ({
       agent: session.agent,
       sessionId,
-      historyAlreadyApplied: modelOptions.historyAlreadyApplied ?? false,
-      release: async () => {},
+      isSessionBound: modelOptions.isSessionBound ?? false,
+      release: async () => modelOptions.releaseSpy?.(),
     }),
   });
   return { model, session };
@@ -278,7 +278,7 @@ describe("LocalAgentLanguageModel.doStream", () => {
   });
 });
 
-describe("session-bound model (historyAlreadyApplied)", () => {
+describe("session-bound model (isSessionBound)", () => {
   it("only forwards the trailing user message and skips prior history", async () => {
     const promptCalls: string[][] = [];
     const { model, session } = await buildModelWithMock(
@@ -293,7 +293,7 @@ describe("session-bound model (historyAlreadyApplied)", () => {
           return { stopReason: "end_turn" };
         },
       },
-      { historyAlreadyApplied: true },
+      { isSessionBound: true },
     );
 
     try {
@@ -333,7 +333,7 @@ describe("session-bound model (historyAlreadyApplied)", () => {
           return { stopReason: "end_turn" };
         },
       },
-      { historyAlreadyApplied: true },
+      { isSessionBound: true },
     );
 
     try {
@@ -366,7 +366,7 @@ describe("session-bound model (historyAlreadyApplied)", () => {
           return { stopReason: "end_turn" };
         },
       },
-      { historyAlreadyApplied: true },
+      { isSessionBound: true },
     );
     try {
       await model.doGenerate({
@@ -374,6 +374,117 @@ describe("session-bound model (historyAlreadyApplied)", () => {
         providerOptions: { useLocalAgent: { command: "compact" } },
       });
       expect(seen.some((line) => line.startsWith("/compact"))).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("emits a system-message-on-bound-session warning when system messages appear on a bound model", async () => {
+    const { model, session } = await buildModelWithMock(
+      {
+        newSession: () => ({ sessionId: "s-sysbound" }),
+        prompt: () => ({ stopReason: "end_turn" }),
+      },
+      { isSessionBound: true },
+    );
+    try {
+      const result = await model.doGenerate({
+        prompt: [
+          {
+            role: "user",
+            content: [{ type: "text", text: "first" }],
+          },
+          {
+            role: "assistant",
+            content: [{ type: "text", text: "ok" }],
+          },
+          { role: "system", content: "Now be more verbose." },
+          { role: "user", content: [{ type: "text", text: "follow up" }] },
+        ],
+      });
+      const features = result.warnings
+        .filter((warning) => warning.type === "unsupported")
+        .map((warning) => warning.feature);
+      expect(features).toContain("system-message-on-bound-session");
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("emits no-trailing-user-message warning when bound prompt has no trailing user message", async () => {
+    const promptCalls: number[] = [];
+    const { model, session } = await buildModelWithMock(
+      {
+        newSession: () => ({ sessionId: "s-nouser" }),
+        prompt: (request) => {
+          promptCalls.push(request.prompt.length);
+          return { stopReason: "end_turn" };
+        },
+      },
+      { isSessionBound: true },
+    );
+    try {
+      const result = await model.doGenerate({
+        prompt: [
+          { role: "user", content: [{ type: "text", text: "first" }] },
+          { role: "assistant", content: [{ type: "text", text: "ok" }] },
+        ],
+      });
+      const features = result.warnings
+        .filter((warning) => warning.type === "unsupported")
+        .map((warning) => warning.feature);
+      expect(features).toContain("no-trailing-user-message");
+      expect(promptCalls).toEqual([0]);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe("LocalAgentLanguageModel.doStream cancellation", () => {
+  it("calls release exactly once when the prompt is aborted mid-stream", async () => {
+    let releaseCount = 0;
+    const { model, session } = await buildModelWithMock(
+      {
+        newSession: () => ({ sessionId: "s-abort" }),
+        prompt: async (request, conn) => {
+          await conn.sessionUpdate({
+            sessionId: request.sessionId,
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: "first chunk" },
+            },
+          });
+          await new Promise((resolveSleep) => setTimeout(resolveSleep, 200));
+          return { stopReason: "end_turn" };
+        },
+        cancel: () => {},
+      },
+      { releaseSpy: () => releaseCount += 1 },
+    );
+
+    try {
+      const controller = new AbortController();
+      const { stream } = await model.doStream({
+        prompt: [{ role: "user", content: [{ type: "text", text: "go" }] }],
+        abortSignal: controller.signal,
+      });
+      const reader = stream.getReader();
+      const parts: LanguageModelV3StreamPart[] = [];
+      let abortFired = false;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        if (!abortFired && value.type === "text-delta") {
+          abortFired = true;
+          controller.abort();
+        }
+      }
+      reader.releaseLock();
+      expect(releaseCount).toBe(1);
+      const finishOrError = parts[parts.length - 1];
+      expect(["finish", "error"]).toContain(finishOrError.type);
     } finally {
       await session.close();
     }

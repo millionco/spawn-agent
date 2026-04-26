@@ -1,5 +1,6 @@
 import type {
   JSONObject,
+  JSONValue,
   LanguageModelV3,
   LanguageModelV3CallOptions,
   LanguageModelV3Content,
@@ -10,43 +11,21 @@ import type {
   LanguageModelV3Usage,
 } from "@ai-sdk/provider";
 import { generateId } from "@ai-sdk/provider-utils";
+import { AI_SDK_PROVIDER_NAME, AI_SDK_PROVIDER_OPTIONS_KEY } from "../constants";
 import type { LocalAgent } from "../local-agent";
 import type { SessionId, SlashCommandInput, StopReason, UsageReport } from "../types";
 import { convertPromptToContentBlocks } from "./convert-prompt";
 
-const PROVIDER_NAME = "use-local-agent";
-const PROVIDER_KEY = "useLocalAgent";
-
 export interface AcquiredSession {
   readonly agent: LocalAgent;
   readonly sessionId: SessionId;
-  /**
-   * Whether the model should treat the prompt's history as already known to
-   * the session (`true`) or as a fresh single-turn payload (`false`).
-   *
-   * In "bound" mode (`historyAlreadyApplied: true`) only the trailing user
-   * message is sent over `session/prompt`; older messages are assumed to live
-   * in the agent's session memory already.
-   */
-  readonly historyAlreadyApplied: boolean;
-  /**
-   * Cleanup hook called after the turn completes (success, error, or abort).
-   * For one-shot models this disposes the underlying `LocalAgent`. For
-   * session-bound models this is a no-op so the same session can be reused.
-   */
+  readonly isSessionBound: boolean;
   release(): Promise<void>;
 }
 
 export interface LocalAgentLanguageModelConfig {
   readonly modelId: string;
-  /**
-   * Async factory that returns the `LocalAgent` + session this turn should
-   * run on.
-   */
   readonly acquire: (input: { systemPrompt: string | undefined }) => Promise<AcquiredSession>;
-  /**
-   * Override the provider name reported on the model (default `use-local-agent`).
-   */
   readonly provider?: string;
 }
 
@@ -64,7 +43,7 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
 
   constructor(config: LocalAgentLanguageModelConfig) {
     this.modelId = config.modelId;
-    this.provider = config.provider ?? PROVIDER_NAME;
+    this.provider = config.provider ?? AI_SDK_PROVIDER_NAME;
     this.#acquire = config.acquire;
   }
 
@@ -72,8 +51,11 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
     const command = parseCommand(providerOptionsFor(options).command);
     const initialConversion = convertPromptToContentBlocks(options.prompt);
     const acquired = await this.#acquire({ systemPrompt: initialConversion.systemPrompt });
-    const conversion = acquired.historyAlreadyApplied
-      ? convertPromptToContentBlocks(options.prompt, { lastUserOnly: true })
+    const conversion = acquired.isSessionBound
+      ? convertPromptToContentBlocks(options.prompt, {
+          lastUserOnly: true,
+          warnOnSystemMessage: true,
+        })
       : initialConversion;
     const allWarnings = [...conversion.warnings, ...callOptionWarnings(options)];
     try {
@@ -130,8 +112,11 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
         let reasoningBlockId: string | undefined;
         try {
           acquired = await acquire({ systemPrompt: initialConversion.systemPrompt });
-          const conversion = acquired.historyAlreadyApplied
-            ? convertPromptToContentBlocks(options.prompt, { lastUserOnly: true })
+          const conversion = acquired.isSessionBound
+            ? convertPromptToContentBlocks(options.prompt, {
+                lastUserOnly: true,
+                warnOnSystemMessage: true,
+              })
             : initialConversion;
           controller.enqueue({
             type: "stream-start",
@@ -185,14 +170,14 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
                     type: "tool-result",
                     toolCallId: event.toolCallId,
                     toolName: event.title ?? "",
-                    result: toJsonValue(event.output),
+                    result: toJsonResult(event.output),
                   });
                 } else if (event.status === "failed") {
                   controller.enqueue({
                     type: "tool-result",
                     toolCallId: event.toolCallId,
                     toolName: event.title ?? "",
-                    result: toJsonValue(event.output ?? "tool failed"),
+                    result: toJsonResult(event.output ?? "tool failed"),
                     isError: true,
                   });
                 }
@@ -229,7 +214,7 @@ export class LocalAgentLanguageModel implements LanguageModelV3 {
 }
 
 const providerOptionsFor = (options: LanguageModelV3CallOptions): LocalAgentProviderOptions =>
-  (options.providerOptions?.[PROVIDER_KEY] ?? {}) as LocalAgentProviderOptions;
+  (options.providerOptions?.[AI_SDK_PROVIDER_OPTIONS_KEY] ?? {}) as LocalAgentProviderOptions;
 
 const parseCommand = (
   raw: SlashCommandInput | string | undefined,
@@ -249,18 +234,14 @@ const stringifyInput = (input: unknown): string => {
   }
 };
 
-const toJsonValue = (value: unknown): NonNullable<unknown> => {
-  if (value === undefined || value === null) return "";
-  if (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean" ||
-    Array.isArray(value) ||
-    (typeof value === "object" && value !== null)
-  ) {
-    return value as NonNullable<unknown>;
+const toJsonResult = (value: unknown): NonNullable<JSONValue> => {
+  try {
+    const roundTripped = JSON.parse(JSON.stringify(value)) as JSONValue | null;
+    if (roundTripped === null) return String(value);
+    return roundTripped;
+  } catch {
+    return String(value);
   }
-  return String(value);
 };
 
 const callOptionWarnings = (
@@ -336,7 +317,7 @@ const jsonifyUsage = (usage: UsageReport): JSONObject => {
     try {
       out.cost = JSON.parse(JSON.stringify(usage.cost)) as JSONObject;
     } catch {
-      // ignore
+      out.cost = null;
     }
   }
   return out;
