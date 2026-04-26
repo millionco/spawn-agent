@@ -19,6 +19,12 @@ export const copilot = (options: AdapterFactoryOptions = {}): AgentAdapter => ({
     }
   },
   checkAuthenticated: async () => {
+    if (
+      typeof process.env.GITHUB_TOKEN === "string" &&
+      process.env.GITHUB_TOKEN.trim().length > 0
+    ) {
+      return true;
+    }
     try {
       const result = await runCommand("gh", ["auth", "token"], {
         timeoutMs: DEFAULT_AUTH_CHECK_TIMEOUT_MS,
@@ -29,24 +35,28 @@ export const copilot = (options: AdapterFactoryOptions = {}): AgentAdapter => ({
     }
   },
   resolve: async () => {
-    try {
-      const result = await runCommand("gh", ["auth", "token"], {
-        timeoutMs: DEFAULT_AUTH_CHECK_TIMEOUT_MS,
-      });
-      if (result.exitCode !== 0 || result.stdout.trim().length === 0) {
+    const hasEnvToken =
+      typeof process.env.GITHUB_TOKEN === "string" && process.env.GITHUB_TOKEN.trim().length > 0;
+    if (!hasEnvToken) {
+      try {
+        const result = await runCommand("gh", ["auth", "token"], {
+          timeoutMs: DEFAULT_AUTH_CHECK_TIMEOUT_MS,
+        });
+        if (result.exitCode !== 0 || result.stdout.trim().length === 0) {
+          throw new AgentUnauthenticatedError(
+            PROVIDER,
+            "GitHub CLI auth token is empty. Set GITHUB_TOKEN or run `gh auth login` and try again.",
+            "gh auth login",
+          );
+        }
+      } catch (cause) {
+        if (cause instanceof AgentUnauthenticatedError) throw cause;
         throw new AgentUnauthenticatedError(
           PROVIDER,
-          "GitHub CLI auth token is empty. Run `gh auth login` and try again.",
+          "Unable to verify GitHub Copilot auth. Set GITHUB_TOKEN or run `gh auth login`.",
           "gh auth login",
         );
       }
-    } catch (cause) {
-      if (cause instanceof AgentUnauthenticatedError) throw cause;
-      throw new AgentUnauthenticatedError(
-        PROVIDER,
-        "Unable to verify GitHub Copilot auth via `gh auth token`.",
-        "gh auth login",
-      );
     }
     if (options.binPath) {
       return { bin: options.binPath, args: ["--acp"], env: options.env ?? {} };

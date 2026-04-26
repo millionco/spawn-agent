@@ -9,7 +9,13 @@ const SHIM_PACKAGE = "@google/gemini-cli";
 
 const homedir = (): string | undefined => process.env.HOME ?? process.env.USERPROFILE;
 
+const hasEnvKey = (): boolean => {
+  const candidates = [process.env.GEMINI_API_KEY, process.env.GOOGLE_API_KEY];
+  return candidates.some((value) => typeof value === "string" && value.trim().length > 0);
+};
+
 const isAuthenticated = async (): Promise<boolean> => {
+  if (hasEnvKey()) return true;
   const home = homedir();
   if (!home) return false;
   const accountsPath = path.join(home, ".gemini", "google_accounts.json");
@@ -42,7 +48,7 @@ export const gemini = (options: AdapterFactoryOptions = {}): AgentAdapter => ({
     if (!(await isAuthenticated())) {
       throw new AgentUnauthenticatedError(
         PROVIDER,
-        "Gemini CLI is not authenticated. Run `gemini auth login` and try again.",
+        "Gemini CLI is not authenticated. Set GEMINI_API_KEY/GOOGLE_API_KEY or run `gemini auth login` and try again.",
         "gemini auth login",
       );
     }
