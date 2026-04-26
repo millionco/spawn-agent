@@ -79,13 +79,13 @@ importers:
       '@zed-industries/codex-acp':
         specifier: ^0.10.0
         version: 0.10.0
-      ai:
-        specifier: ^6.0.168
-        version: 6.0.168(zod@4.3.6)
     devDependencies:
       '@types/node':
         specifier: ^22.19.17
         version: 22.19.17
+      ai:
+        specifier: ^6.0.168
+        version: 6.0.168(zod@4.3.6)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3

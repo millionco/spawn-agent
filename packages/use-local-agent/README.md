@@ -12,12 +12,10 @@ You bring the prompt — your user's existing CLI does the work. No API keys, no
 ## Install
 
 ```bash
-npm install use-local-agent
+npm install use-local-agent ai
 ```
 
-`use-local-agent` re-exports `streamText`, `generateText`, `streamObject`, and `generateObject` from the [Vercel AI SDK](https://ai-sdk.dev), so you don't need to install `ai` separately. (If you already depend on `ai` directly, that works too — they're the same functions.)
-
-The user also needs the actual agent CLI installed locally — e.g. `npm install -g @anthropic-ai/claude-code` for Claude, or `brew install codex` for Codex. Native ACP CLIs (Cursor, Copilot, Gemini, OpenCode, Droid, Pi) work out of the box; Claude Code and Codex need a small ACP shim:
+`use-local-agent` is a [Vercel AI SDK](https://ai-sdk.dev) provider, so it works alongside the `ai` package (`^6.0.0`). The user also needs the actual agent CLI installed locally — e.g. `npm install -g @anthropic-ai/claude-code` for Claude, or `brew install codex` for Codex. Native ACP CLIs (Cursor, Copilot, Gemini, OpenCode, Droid, Pi) work out of the box; Claude Code and Codex need a small ACP shim:
 
 ```bash
 npm install @agentclientprotocol/claude-agent-acp   # Claude Code
@@ -27,7 +25,8 @@ npm install @zed-industries/codex-acp                # Codex
 ## Usage
 
 ```ts
-import { streamText, localAgent } from "use-local-agent";
+import { streamText } from "ai";
+import { localAgent } from "use-local-agent";
 
 const { textStream } = streamText({
   model: localAgent("claude"),
@@ -42,7 +41,8 @@ for await (const chunk of textStream) {
 Or non-streaming, with options passed inline at the call site:
 
 ```ts
-import { generateText, localAgent } from "use-local-agent";
+import { generateText } from "ai";
+import { localAgent } from "use-local-agent";
 
 const { text, finishReason } = await generateText({
   model: localAgent("codex", {
@@ -57,19 +57,13 @@ const { text, finishReason } = await generateText({
 
 The provider implements `LanguageModelV3` so every AI SDK feature works — message arrays, abort signals, `includeRawChunks`, multi-modal user input (image / audio file parts), reasoning content, and tool-call streaming.
 
-If you'd rather not get `ai` from us — e.g. you already have a pinned version — import it yourself; nothing about the model changes:
-
-```ts
-import { streamText } from "ai";
-import { localAgent } from "use-local-agent";
-```
-
 ## Configuration
 
 Pass settings as the second argument, or build a pre-configured provider for repeated use:
 
 ```ts
-import { streamText, createLocalAgentProvider } from "use-local-agent";
+import { streamText } from "ai";
+import { createLocalAgentProvider } from "use-local-agent";
 
 const provider = createLocalAgentProvider({
   cwd: process.cwd(),
@@ -99,7 +93,8 @@ streamText({ model: provider("codex"), prompt: "..." });
 Give the agent extra tools by wiring up MCP servers — the agent calls them internally and the results flow back through `streamText` as `tool-call` parts:
 
 ```ts
-import { streamText, localAgent } from "use-local-agent";
+import { streamText } from "ai";
+import { localAgent } from "use-local-agent";
 
 streamText({
   model: localAgent("claude", {
@@ -121,7 +116,8 @@ streamText({
 Image and audio parts in the AI SDK prompt are forwarded to ACP as `image` / `audio` content blocks (when the agent advertises the matching `promptCapabilities`):
 
 ```ts
-import { streamText, localAgent } from "use-local-agent";
+import { streamText } from "ai";
+import { localAgent } from "use-local-agent";
 
 streamText({
   model: localAgent("claude"),
@@ -164,7 +160,8 @@ console.log(detectAvailableAgents().map(toAgentDisplayName));
 Wire up any ACP-speaking subprocess that isn't built in:
 
 ```ts
-import { streamText, localAgent } from "use-local-agent";
+import { streamText } from "ai";
+import { localAgent } from "use-local-agent";
 import type { AgentAdapter } from "use-local-agent";
 
 const myAgent: AgentAdapter = {
