@@ -2,16 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import type { AgentAdapter } from "../src/adapter";
 import { AgentConnectionClosedError, AgentSpawnError, LocalAgentError } from "../src/errors";
 import { LocalAgent } from "../src/local-agent";
+import { withSpawnFailure } from "../src/testing/mock-agent";
 
-const missingBinAdapter = (): AgentAdapter => ({
-  id: "missing",
-  displayName: "Missing Adapter",
-  resolve: async () => ({
-    bin: "/path/that/does/not/exist/definitely-not-real-binary-xyz",
-    args: [],
-    env: {},
-  }),
-});
+const missingBinAdapter = (): AgentAdapter => withSpawnFailure();
 
 const exitImmediatelyAdapter = (): AgentAdapter => ({
   id: "exit-fast",
