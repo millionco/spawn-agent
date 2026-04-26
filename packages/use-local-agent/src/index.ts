@@ -1,0 +1,87 @@
+export {
+  LocalAgent,
+  type LocalAgentClientInfo,
+  type LocalAgentConnectOptions,
+  type FileSystemHandlers,
+} from "./local-agent";
+export {
+  streamAgent,
+  generateAgent,
+  type StreamAgentOptions,
+  type OneShotAgentStream,
+  type GenerateAgentResult,
+} from "./stream";
+
+export { connect, type ConnectOptions, type ConnectResult } from "./connect";
+
+export type { AgentAdapter, AdapterFactoryOptions, ResolvedAdapter } from "./adapter";
+
+export { autoAllow, autoAllowOnce, autoReject, type PermissionPolicy } from "./permission";
+
+export { detectAvailableAgents, toAgentDisplayName } from "./detect";
+
+export { ACP_PROTOCOL_VERSION, SUPPORTED_AGENT_IDS, type SupportedAgentId } from "./constants";
+
+export type { Clock } from "./utils/clock";
+
+export type {
+  AgentCapabilities,
+  AgentEvent,
+  AgentStream,
+  AuthMethod,
+  AvailableCommand,
+  ClientCapabilities,
+  ConfigOption,
+  ContentBlock,
+  CreateSessionInput,
+  Implementation,
+  LoadSessionInput,
+  McpCapabilities,
+  McpServer,
+  ModelPreference,
+  PendingPermission,
+  PermissionOption,
+  PlanEntry,
+  PromptCapabilities,
+  PromptInput,
+  RequestPermissionRequest,
+  RequestPermissionResponse,
+  SessionCapabilities,
+  SessionId,
+  SessionMode,
+  SessionModeState,
+  SessionNotification,
+  SessionUpdate,
+  StopReason,
+  ToolCallContent,
+  ToolCallLocation,
+  ToolCallStatus,
+  ToolKind,
+  TurnResult,
+  UsageReport,
+} from "./types";
+
+export {
+  AdapterNotFoundError,
+  AgentCancelledError,
+  AgentConnectionClosedError,
+  AgentInactivityError,
+  AgentInitError,
+  AgentInitTimeoutError,
+  AgentNotInstalledError,
+  AgentSessionCreateError,
+  AgentSessionLoadError,
+  AgentSpawnError,
+  AgentStreamError,
+  AgentUnauthenticatedError,
+  AgentUsageLimitError,
+  CapabilityNotSupportedError,
+  InvalidPromptContentError,
+  LocalAgentError,
+  ProtocolVersionMismatchError,
+  isAuthRequiredJsonRpcError,
+  isMethodNotFoundJsonRpcError,
+  type LocalAgentErrorTag,
+} from "./errors";
+
+export * as adapters from "./adapters";

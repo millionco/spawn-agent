@@ -1,0 +1,117 @@
+:root {
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color-scheme: dark;
+  background: #0a0a0a;
+  color: #e5e5e5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  border-bottom: 1px solid #222;
+}
+
+header h1 {
+  font-size: 14px;
+  margin: 0;
+  font-weight: 600;
+}
+
+#status {
+  font-size: 12px;
+  font-family: ui-monospace, "JetBrains Mono", "SF Mono", monospace;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #1a1a1a;
+  color: #a3a3a3;
+}
+
+#status[data-state="ready"] {
+  background: #052e16;
+  color: #86efac;
+}
+
+#status[data-state="streaming"] {
+  background: #422006;
+  color: #fbbf24;
+}
+
+#status[data-state="error"] {
+  background: #3f1212;
+  color: #fca5a5;
+}
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 12px;
+}
+
+#terminal {
+  flex: 1;
+  min-height: 360px;
+  border-radius: 8px;
+  border: 1px solid #222;
+  overflow: hidden;
+}
+
+#prompt-form {
+  display: flex;
+  gap: 8px;
+}
+
+#prompt-input {
+  flex: 1;
+  padding: 10px 12px;
+  background: #111;
+  color: #f5f5f5;
+  border: 1px solid #2a2a2a;
+  border-radius: 6px;
+  font-family: ui-monospace, "JetBrains Mono", "SF Mono", monospace;
+  font-size: 13px;
+}
+
+#prompt-input:focus {
+  outline: none;
+  border-color: #525252;
+}
+
+button {
+  padding: 10px 16px;
+  background: #2563eb;
+  color: white;
+  border: 0;
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button#cancel {
+  background: #1a1a1a;
+  color: #d4d4d4;
+}

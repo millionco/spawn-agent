@@ -1,0 +1,27 @@
+{
+  "name": "@use-local-agent/playground",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 5174",
+    "test": "playwright test",
+    "test:ui": "playwright test --ui",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^0.16.1",
+    "@wterm/dom": "^0.1.9",
+    "use-local-agent": "workspace:*",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0",
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.7.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@^0.1.12"
+  }
+}

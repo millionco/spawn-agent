@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>use-local-agent playground</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>use-local-agent playground</h1>
+      <span id="status" data-testid="status">disconnected</span>
+    </header>
+    <main>
+      <div id="terminal" data-testid="terminal" class="theme-monokai"></div>
+      <form id="prompt-form" data-testid="prompt-form">
+        <input
+          id="prompt-input"
+          data-testid="prompt-input"
+          type="text"
+          placeholder="Type a prompt and press Enter…"
+          autocomplete="off"
+        />
+        <button type="submit" data-testid="send">Send</button>
+        <button type="button" id="cancel" data-testid="cancel">Cancel</button>
+      </form>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

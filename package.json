@@ -1,0 +1,52 @@
+{
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --filter=@use-local-agent/playground",
+    "test": "turbo run test --filter=use-local-agent",
+    "test:e2e": "pnpm --filter @use-local-agent/playground test",
+    "typecheck": "turbo run typecheck",
+    "lint": "vp lint",
+    "lint:fix": "vp lint --fix",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "check": "vp check",
+    "changeset": "changeset",
+    "version": "changeset version",
+    "release": "pnpm build && changeset publish"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.30.0",
+    "@types/node": "^25.5.0",
+    "@voidzero-dev/vite-plus-core": "^0.1.12",
+    "turbo": "^2.9.3",
+    "typescript": "^5.9.3",
+    "vite-plus": "^0.1.12"
+  },
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=8"
+  },
+  "packageManager": "pnpm@10.24.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@parcel/watcher",
+      "@playwright/browser-chromium",
+      "esbuild",
+      "playwright",
+      "playwright-core",
+      "sharp",
+      "spawn-sync",
+      "unrs-resolver"
+    ],
+    "overrides": {
+      "vite": "npm:@voidzero-dev/vite-plus-core",
+      "vitest": "npm:@voidzero-dev/vite-plus-test"
+    }
+  }
+}
