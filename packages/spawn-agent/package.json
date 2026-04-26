@@ -1,6 +1,6 @@
 {
   "name": "spawn-agent",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Spawn any locally-installed coding agent (Claude Code, Codex, Cursor, Copilot, Gemini, OpenCode, Droid, Pi) as a Vercel AI SDK provider over the Agent Client Protocol.",
   "license": "MIT",
   "files": [
