@@ -3,8 +3,15 @@ import { Readable } from "node:stream";
 import type { Client } from "@agentclientprotocol/sdk";
 import { ClientSideConnection, ndJsonStream } from "@agentclientprotocol/sdk";
 import type { AgentAdapter } from "./adapter";
-import { DEFAULT_DISPOSE_GRACE_MS, DEFAULT_STDERR_TAIL_LIMIT_BYTES } from "./constants";
-import { AgentSpawnError } from "./errors";
+import {
+  DEFAULT_DISPOSE_GRACE_MS,
+  DEFAULT_STDERR_TAIL_LIMIT_BYTES,
+  STDERR_LINE_BUFFER_LIMIT_BYTES,
+} from "./constants";
+import { AgentSpawnError, AgentStdinClosedError } from "./errors";
+import { appendCapped } from "./utils/cap-buffer";
+import { filterStdoutNoise } from "./utils/filter-stdout-noise";
+import { isProcessAlive } from "./utils/process-alive";
 
 export interface ConnectOptions {
   readonly client: Client;
@@ -23,6 +30,10 @@ export interface ConnectResult {
   stderrTail(): string;
   dispose(): Promise<void>;
 }
+
+const noop = (): void => {};
+
+const STDOUT_NOISE_PREFIX = "[stdout-noise] ";
 
 export const connect = async (
   adapter: AgentAdapter,
@@ -45,22 +56,25 @@ export const connect = async (
     throw new AgentSpawnError(adapter.id, cause);
   }
 
-  const stderrLimit = options.stderrTailLimit ?? DEFAULT_STDERR_TAIL_LIMIT_BYTES;
-  let stderrTail = "";
-  const appendStderrTail = (chunk: string): void => {
-    stderrTail = (stderrTail + chunk).slice(-stderrLimit);
-  };
-
+  child.stdin.on("error", noop);
+  child.stdout.on("error", noop);
+  child.stderr.on("error", noop);
   child.on("error", (error) => {
     options.onStderr?.(`[spawn-error] ${error.message}`);
   });
+
+  const stderrLimit = options.stderrTailLimit ?? DEFAULT_STDERR_TAIL_LIMIT_BYTES;
+  let stderrTail = "";
+  const appendStderrTail = (chunk: string): void => {
+    stderrTail = appendCapped(stderrTail, chunk, stderrLimit);
+  };
 
   let stderrLineBuffer = "";
   child.stderr.on("data", (chunk: Buffer) => {
     const text = chunk.toString("utf8");
     appendStderrTail(text);
     if (!options.onStderr) return;
-    stderrLineBuffer += text;
+    stderrLineBuffer = appendCapped(stderrLineBuffer, text, STDERR_LINE_BUFFER_LIMIT_BYTES);
     let newlineIndex = stderrLineBuffer.indexOf("\n");
     while (newlineIndex !== -1) {
       const line = stderrLineBuffer.slice(0, newlineIndex);
@@ -71,6 +85,7 @@ export const connect = async (
   });
   child.stderr.on("end", () => {
     if (stderrLineBuffer.length > 0) options.onStderr?.(stderrLineBuffer);
+    stderrLineBuffer = "";
   });
 
   const closed = new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>(
@@ -82,22 +97,45 @@ export const connect = async (
     },
   );
 
-  const childStdoutWebStream = Readable.toWeb(
+  const rawStdoutWebStream = Readable.toWeb(
     child.stdout,
   ) as unknown as ReadableStream<Uint8Array>;
+
+  const childStdoutWebStream = filterStdoutNoise(rawStdoutWebStream, (line) => {
+    appendStderrTail(`${STDOUT_NOISE_PREFIX}${line}\n`);
+    options.onStderr?.(`${STDOUT_NOISE_PREFIX}${line}`);
+  });
 
   const childStdinWritable = new WritableStream<Uint8Array>({
     write: (chunk) =>
       new Promise<void>((resolveWrite, rejectWrite) => {
-        child.stdin.write(chunk, (error) => (error ? rejectWrite(error) : resolveWrite()));
+        if (!isProcessAlive(child)) {
+          rejectWrite(new AgentStdinClosedError(adapter.id));
+          return;
+        }
+        child.stdin.write(chunk, (error) => {
+          if (!error) {
+            resolveWrite();
+            return;
+          }
+          if (!isProcessAlive(child)) {
+            rejectWrite(new AgentStdinClosedError(adapter.id, error));
+            return;
+          }
+          rejectWrite(error);
+        });
       }),
     close: () =>
       new Promise<void>((resolveClose) => {
+        if (!isProcessAlive(child)) {
+          resolveClose();
+          return;
+        }
         child.stdin.end(() => resolveClose());
       }),
     abort: () =>
       new Promise<void>((resolveAbort) => {
-        child.stdin.destroy();
+        if (!child.stdin.destroyed) child.stdin.destroy();
         resolveAbort();
       }),
   });
@@ -106,16 +144,18 @@ export const connect = async (
   const connection = new ClientSideConnection(() => options.client, stream);
 
   const dispose = async (): Promise<void> => {
-    if (!child.killed) {
-      child.kill("SIGTERM");
-      const killTimer = setTimeout(() => {
-        if (!child.killed) child.kill("SIGKILL");
-      }, DEFAULT_DISPOSE_GRACE_MS);
-      try {
-        await closed;
-      } finally {
-        clearTimeout(killTimer);
-      }
+    if (!isProcessAlive(child)) {
+      await closed;
+      return;
+    }
+    child.kill("SIGTERM");
+    const killTimer = setTimeout(() => {
+      if (isProcessAlive(child)) child.kill("SIGKILL");
+    }, DEFAULT_DISPOSE_GRACE_MS);
+    try {
+      await closed;
+    } finally {
+      clearTimeout(killTimer);
     }
   };
 

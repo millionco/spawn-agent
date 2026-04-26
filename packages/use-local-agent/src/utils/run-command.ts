@@ -1,4 +1,7 @@
 import { spawn, type SpawnOptions } from "node:child_process";
+import { DEFAULT_DISPOSE_GRACE_MS, RUN_COMMAND_BUFFER_LIMIT_BYTES } from "../constants";
+import { appendCapped } from "./cap-buffer";
+import { isProcessAlive } from "./process-alive";
 
 export interface RunCommandResult {
   readonly stdout: string;
@@ -12,6 +15,7 @@ export interface RunCommandOptions {
   readonly cwd?: string;
   readonly timeoutMs?: number;
   readonly stdin?: string;
+  readonly bufferLimitBytes?: number;
 }
 
 export class CommandError extends Error {
@@ -22,6 +26,8 @@ export class CommandError extends Error {
     this.result = result;
   }
 }
+
+const noop = (): void => {};
 
 export const runCommand = (
   bin: string,
@@ -42,22 +48,30 @@ export const runCommand = (
       return;
     }
 
+    const bufferLimit = options.bufferLimitBytes ?? RUN_COMMAND_BUFFER_LIMIT_BYTES;
     let stdoutBuffer = "";
     let stderrBuffer = "";
     let timer: NodeJS.Timeout | undefined;
+    let killTimer: NodeJS.Timeout | undefined;
+
+    child.stdin?.on("error", noop);
+    child.stdout?.on("error", noop);
+    child.stderr?.on("error", noop);
 
     child.stdout?.on("data", (chunk: Buffer) => {
-      stdoutBuffer += chunk.toString("utf8");
+      stdoutBuffer = appendCapped(stdoutBuffer, chunk.toString("utf8"), bufferLimit);
     });
     child.stderr?.on("data", (chunk: Buffer) => {
-      stderrBuffer += chunk.toString("utf8");
+      stderrBuffer = appendCapped(stderrBuffer, chunk.toString("utf8"), bufferLimit);
     });
     child.on("error", (error) => {
       if (timer) clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
       reject(new CommandError(`Spawn error for ${bin}: ${error.message}`));
     });
     child.on("close", (exitCode, signal) => {
       if (timer) clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
       resolve({
         stdout: stdoutBuffer,
         stderr: stderrBuffer,
@@ -72,7 +86,12 @@ export const runCommand = (
 
     if (options.timeoutMs && options.timeoutMs > 0) {
       timer = setTimeout(() => {
-        child.kill("SIGTERM");
+        if (isProcessAlive(child)) {
+          child.kill("SIGTERM");
+          killTimer = setTimeout(() => {
+            if (isProcessAlive(child)) child.kill("SIGKILL");
+          }, DEFAULT_DISPOSE_GRACE_MS);
+        }
         reject(
           new CommandError(`Command ${bin} timed out after ${options.timeoutMs}ms`, {
             stdout: stdoutBuffer,
