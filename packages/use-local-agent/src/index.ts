@@ -74,6 +74,7 @@ export {
   AgentSessionCreateError,
   AgentSessionLoadError,
   AgentSpawnError,
+  AgentStdinClosedError,
   AgentStreamError,
   AgentUnauthenticatedError,
   AgentUsageLimitError,

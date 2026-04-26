@@ -21,7 +21,8 @@ export type LocalAgentErrorTag =
   | "Cancelled"
   | "CapabilityNotSupported"
   | "ConnectionClosed"
-  | "InvalidContent";
+  | "InvalidContent"
+  | "StdinClosed";
 
 export class LocalAgentError extends Error {
   readonly _tag: LocalAgentErrorTag;
@@ -198,6 +199,16 @@ export class ProtocolVersionMismatchError extends LocalAgentError {
     this.name = "ProtocolVersionMismatchError";
     this.clientVersion = clientVersion;
     this.agentVersion = agentVersion;
+  }
+}
+
+export class AgentStdinClosedError extends LocalAgentError {
+  constructor(provider: string, cause?: unknown) {
+    super("StdinClosed", `Cannot write to ${provider} stdin: subprocess has exited`, {
+      provider,
+      cause,
+    });
+    this.name = "AgentStdinClosedError";
   }
 }
 

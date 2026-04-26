@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { MAX_BUFFERED_UPDATES_PER_SESSION } from "../src/constants";
+import { PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION } from "../src/constants";
 import { connectMockAgent } from "../src/testing/mock-agent";
 import type { AgentEvent, SessionId } from "../src/types";
 
 describe("per-session buffered update cap", () => {
-  it("drops oldest buffered updates beyond MAX_BUFFERED_UPDATES_PER_SESSION", async () => {
+  it("drops oldest buffered updates beyond PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION", async () => {
     const session = await connectMockAgent({
       newSession: () => ({ sessionId: "s1" }),
       prompt: () => ({ stopReason: "end_turn" }),
@@ -12,7 +12,7 @@ describe("per-session buffered update cap", () => {
 
     const sessionId = (await session.agent.createSession({ cwd: "/tmp" })) as SessionId;
 
-    const overflow = MAX_BUFFERED_UPDATES_PER_SESSION + 50;
+    const overflow = PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION + 50;
     for (let index = 0; index < overflow; index += 1) {
       await session.mockConnection.sessionUpdate({
         sessionId,
@@ -29,9 +29,9 @@ describe("per-session buffered update cap", () => {
     for await (const event of stream) events.push(event);
 
     const textDeltas = events.filter((event) => event.type === "text-delta");
-    expect(textDeltas.length).toBe(MAX_BUFFERED_UPDATES_PER_SESSION);
+    expect(textDeltas.length).toBe(PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION);
     if (textDeltas[0]?.type === "text-delta") {
-      expect(textDeltas[0].text).toBe(`chunk-${overflow - MAX_BUFFERED_UPDATES_PER_SESSION}`);
+      expect(textDeltas[0].text).toBe(`chunk-${overflow - PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION}`);
     }
     await session.close();
   });

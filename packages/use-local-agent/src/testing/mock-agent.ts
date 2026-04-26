@@ -218,7 +218,7 @@ export const connectMockAgent = async (
     ndJsonStream(agentToClient.writable, clientToAgent.readable),
   );
 
-  const { dispatcher, clientCapabilities, clientInfo, fatalErrorListeners } =
+  const { dispatcher, clientCapabilities, clientInfo, fatalErrorListeners, getFirstFatalError } =
     LocalAgent.buildDispatcher(options);
 
   const connection = new ClientSideConnectionCtor(
@@ -263,6 +263,7 @@ export const connectMockAgent = async (
     clientCapabilities,
     clientInfo,
     fatalErrorListeners,
+    getFirstFatalError,
   });
 
   return {
