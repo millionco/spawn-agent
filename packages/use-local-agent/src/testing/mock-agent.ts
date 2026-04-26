@@ -47,10 +47,10 @@ export interface MockAgentHandlers {
     request: LoadSessionRequest,
     conn: AgentSideConnection,
   ) => LoadSessionResponse | Promise<LoadSessionResponse>;
-  unstable_resumeSession?: (
+  resumeSession?: (
     request: ResumeSessionRequest,
   ) => ResumeSessionResponse | Promise<ResumeSessionResponse>;
-  unstable_closeSession?: (
+  closeSession?: (
     request: CloseSessionRequest,
   ) => CloseSessionResponse | Promise<CloseSessionResponse>;
   unstable_forkSession?: (
@@ -128,16 +128,16 @@ class MockAcpAgent implements Agent {
     return {};
   }
 
-  async unstable_resumeSession(request: ResumeSessionRequest): Promise<ResumeSessionResponse> {
-    if (this.handlers.unstable_resumeSession) {
-      return this.handlers.unstable_resumeSession(request);
+  async resumeSession(request: ResumeSessionRequest): Promise<ResumeSessionResponse> {
+    if (this.handlers.resumeSession) {
+      return this.handlers.resumeSession(request);
     }
     return {};
   }
 
-  async unstable_closeSession(request: CloseSessionRequest): Promise<CloseSessionResponse> {
-    if (this.handlers.unstable_closeSession) {
-      return this.handlers.unstable_closeSession(request);
+  async closeSession(request: CloseSessionRequest): Promise<CloseSessionResponse> {
+    if (this.handlers.closeSession) {
+      return this.handlers.closeSession(request);
     }
     return {};
   }

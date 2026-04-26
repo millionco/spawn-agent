@@ -451,7 +451,7 @@ export class LocalAgent {
     const cwd = input.cwd ?? this.#defaultCwd;
     const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
     try {
-      await this.#connection.connection.unstable_resumeSession({
+      await this.#connection.connection.resumeSession({
         sessionId: input.sessionId,
         cwd,
         mcpServers: [...mcpServers],
@@ -481,7 +481,7 @@ export class LocalAgent {
     const state = this.#sessions.get(sessionId);
     if (state) this.#cleanupSession(state, undefined);
     try {
-      await this.#connection.connection.unstable_closeSession({ sessionId });
+      await this.#connection.connection.closeSession({ sessionId });
     } finally {
       this.#sessions.delete(sessionId);
       this.#pendingUpdates.delete(sessionId);
