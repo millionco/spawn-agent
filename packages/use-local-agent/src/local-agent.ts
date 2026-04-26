@@ -69,6 +69,21 @@ export interface ClientDispatcher {
   onPermissionRequest: (request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
   onReadTextFile?: (params: schema.ReadTextFileRequest) => Promise<schema.ReadTextFileResponse>;
   onWriteTextFile?: (params: schema.WriteTextFileRequest) => Promise<schema.WriteTextFileResponse>;
+  onCreateTerminal?: (
+    params: schema.CreateTerminalRequest,
+  ) => Promise<schema.CreateTerminalResponse>;
+  onTerminalOutput?: (
+    params: schema.TerminalOutputRequest,
+  ) => Promise<schema.TerminalOutputResponse>;
+  onReleaseTerminal?: (
+    params: schema.ReleaseTerminalRequest,
+  ) => Promise<schema.ReleaseTerminalResponse | void>;
+  onWaitForTerminalExit?: (
+    params: schema.WaitForTerminalExitRequest,
+  ) => Promise<schema.WaitForTerminalExitResponse>;
+  onKillTerminal?: (
+    params: schema.KillTerminalRequest,
+  ) => Promise<schema.KillTerminalResponse | void>;
 }
 
 export interface LocalAgentClientInfo {
@@ -82,6 +97,18 @@ export interface FileSystemHandlers {
   writeTextFile?(params: schema.WriteTextFileRequest): Promise<schema.WriteTextFileResponse>;
 }
 
+export interface TerminalHandlers {
+  createTerminal(params: schema.CreateTerminalRequest): Promise<schema.CreateTerminalResponse>;
+  terminalOutput(params: schema.TerminalOutputRequest): Promise<schema.TerminalOutputResponse>;
+  releaseTerminal(
+    params: schema.ReleaseTerminalRequest,
+  ): Promise<schema.ReleaseTerminalResponse | void>;
+  waitForTerminalExit(
+    params: schema.WaitForTerminalExitRequest,
+  ): Promise<schema.WaitForTerminalExitResponse>;
+  killTerminal(params: schema.KillTerminalRequest): Promise<schema.KillTerminalResponse | void>;
+}
+
 export interface LocalAgentConnectOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
@@ -92,6 +119,9 @@ export interface LocalAgentConnectOptions {
   readonly systemPrompt?: string;
   readonly clientInfo?: LocalAgentClientInfo;
   readonly fileSystem?: FileSystemHandlers;
+  readonly terminal?: TerminalHandlers;
+  readonly traceContext?: () => Record<string, string>;
+  readonly onAuthRequired?: (methods: readonly schema.AuthMethod[]) => Promise<string | undefined>;
   readonly clock?: Clock;
   readonly onStderr?: (line: string) => void;
   readonly stderrTailLimit?: number;
@@ -176,6 +206,8 @@ export class LocalAgent {
   #defaultMcpServers: readonly McpServer[];
   #defaultSystemPrompt?: string;
   #inactivityTimeoutMs: number;
+  #traceContext?: () => Record<string, string>;
+  #onAuthRequired?: (methods: readonly schema.AuthMethod[]) => Promise<string | undefined>;
   #clock: Clock;
   #sessions = new Map<SessionId, SessionState>();
   #pendingUpdates = new Map<string, SessionNotification[]>();
@@ -204,6 +236,8 @@ export class LocalAgent {
     this.#defaultMcpServers = options.mcpServers ?? [];
     this.#defaultSystemPrompt = options.systemPrompt;
     this.#inactivityTimeoutMs = options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
+    if (options.traceContext) this.#traceContext = options.traceContext;
+    if (options.onAuthRequired) this.#onAuthRequired = options.onAuthRequired;
     this.#clock = options.clock ?? realClock;
     const policy: PermissionPolicy = options.permission ?? "auto-allow";
     this.#permissionStream = policy === "stream";
@@ -255,6 +289,13 @@ export class LocalAgent {
         requestPermission: async (request) => dispatcher.onPermissionRequest(request),
         ...(dispatcher.onReadTextFile ? { readTextFile: dispatcher.onReadTextFile } : {}),
         ...(dispatcher.onWriteTextFile ? { writeTextFile: dispatcher.onWriteTextFile } : {}),
+        ...(dispatcher.onCreateTerminal ? { createTerminal: dispatcher.onCreateTerminal } : {}),
+        ...(dispatcher.onTerminalOutput ? { terminalOutput: dispatcher.onTerminalOutput } : {}),
+        ...(dispatcher.onReleaseTerminal ? { releaseTerminal: dispatcher.onReleaseTerminal } : {}),
+        ...(dispatcher.onWaitForTerminalExit
+          ? { waitForTerminalExit: dispatcher.onWaitForTerminalExit }
+          : {}),
+        ...(dispatcher.onKillTerminal ? { killTerminal: dispatcher.onKillTerminal } : {}),
       },
     });
 
@@ -368,6 +409,7 @@ export class LocalAgent {
     fatalErrorListeners: Set<(error: AgentUnauthenticatedError | AgentUsageLimitError) => void>;
   } {
     const fs = options.fileSystem;
+    const term = options.terminal;
     const clientCapabilities: schema.ClientCapabilities = {
       ...(fs?.readTextFile || fs?.writeTextFile
         ? {
@@ -377,6 +419,7 @@ export class LocalAgent {
             },
           }
         : {}),
+      ...(term ? { terminal: true } : {}),
     };
     const clientInfo: LocalAgentClientInfo = options.clientInfo ?? {
       name: PACKAGE_NAME,
@@ -389,6 +432,11 @@ export class LocalAgent {
       onPermissionRequest: async () => ({ outcome: { outcome: "cancelled" } }),
       onReadTextFile: fs?.readTextFile?.bind(fs),
       onWriteTextFile: fs?.writeTextFile?.bind(fs),
+      onCreateTerminal: term?.createTerminal?.bind(term),
+      onTerminalOutput: term?.terminalOutput?.bind(term),
+      onReleaseTerminal: term?.releaseTerminal?.bind(term),
+      onWaitForTerminalExit: term?.waitForTerminalExit?.bind(term),
+      onKillTerminal: term?.killTerminal?.bind(term),
     };
 
     const fatalErrorListeners = new Set<
@@ -422,12 +470,30 @@ export class LocalAgent {
     const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
     const systemPrompt = input.systemPrompt ?? this.#defaultSystemPrompt;
     const meta = this.#buildSessionMeta(input.meta, systemPrompt);
+    const additionalDirectories = this.#validateAdditionalDirectories(input.additionalDirectories);
+    const newSessionRequest = {
+      cwd,
+      mcpServers: [...mcpServers],
+      ...(additionalDirectories ? { additionalDirectories: [...additionalDirectories] } : {}),
+      ...(meta ? { _meta: meta } : {}),
+    };
     try {
-      const response = await this.#connection.connection.newSession({
-        cwd,
-        mcpServers: [...mcpServers],
-        ...(meta ? { _meta: meta } : {}),
-      });
+      let response;
+      try {
+        response = await this.#connection.connection.newSession(newSessionRequest);
+      } catch (initialCause) {
+        if (this.#onAuthRequired && isAuthRequiredJsonRpcError(initialCause)) {
+          const methodId = await this.#onAuthRequired(this.authMethods);
+          if (methodId !== undefined) {
+            await this.authenticate(methodId);
+            response = await this.#connection.connection.newSession(newSessionRequest);
+          } else {
+            throw initialCause;
+          }
+        } else {
+          throw initialCause;
+        }
+      }
       const sessionId = response.sessionId as SessionId;
       const state: SessionState = {
         id: sessionId,
@@ -459,11 +525,13 @@ export class LocalAgent {
     const cwd = input.cwd ?? this.#defaultCwd;
     const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
     const systemPrompt = input.systemPrompt ?? this.#defaultSystemPrompt;
+    const additionalDirectories = this.#validateAdditionalDirectories(input.additionalDirectories);
     try {
       await this.#connection.connection.loadSession({
         sessionId: input.sessionId,
         cwd,
         mcpServers: [...mcpServers],
+        ...(additionalDirectories ? { additionalDirectories: [...additionalDirectories] } : {}),
       });
       const state: SessionState = {
         id: input.sessionId,
@@ -494,6 +562,7 @@ export class LocalAgent {
     const cwd = input.cwd ?? this.#defaultCwd;
     const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
     const systemPrompt = input.systemPrompt ?? this.#defaultSystemPrompt;
+    const additionalDirectories = this.#validateAdditionalDirectories(input.additionalDirectories);
 
     const events = new AsyncQueue<AgentEvent>();
     const activeStream: ActiveStreamState = {
@@ -529,6 +598,7 @@ export class LocalAgent {
           sessionId: input.sessionId,
           cwd,
           mcpServers: [...mcpServers],
+          ...(additionalDirectories ? { additionalDirectories: [...additionalDirectories] } : {}),
         });
         events.end();
       } catch (cause) {
@@ -548,12 +618,31 @@ export class LocalAgent {
     };
   }
 
-  async listSessions(): Promise<schema.ListSessionsResponse> {
+  async listSessions(
+    input: { readonly cwd?: string; readonly cursor?: string } = {},
+  ): Promise<schema.ListSessionsResponse> {
     this.#assertOpen();
     if (!this.agentCapabilities.sessionCapabilities?.list) {
       throw new CapabilityNotSupportedError(this.id, "sessionCapabilities.list");
     }
-    return this.#connection.connection.listSessions({});
+    return this.#connection.connection.listSessions({
+      ...(input.cwd ? { cwd: input.cwd } : {}),
+      ...(input.cursor ? { cursor: input.cursor } : {}),
+    });
+  }
+
+  async *streamAllSessions(
+    input: { readonly cwd?: string } = {},
+  ): AsyncIterable<schema.SessionInfo> {
+    let cursor: string | undefined;
+    do {
+      const response = await this.listSessions({
+        ...(input.cwd ? { cwd: input.cwd } : {}),
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const session of response.sessions) yield session;
+      cursor = response.nextCursor ?? undefined;
+    } while (cursor);
   }
 
   async resumeSession(input: LoadSessionInput): Promise<SessionId> {
@@ -563,11 +652,13 @@ export class LocalAgent {
     }
     const cwd = input.cwd ?? this.#defaultCwd;
     const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
+    const additionalDirectories = this.#validateAdditionalDirectories(input.additionalDirectories);
     try {
       await this.#connection.connection.resumeSession({
         sessionId: input.sessionId,
         cwd,
         mcpServers: [...mcpServers],
+        ...(additionalDirectories ? { additionalDirectories: [...additionalDirectories] } : {}),
       });
       const state: SessionState = {
         id: input.sessionId,
@@ -709,10 +800,11 @@ export class LocalAgent {
             ),
           );
         }
+        const promptMeta = this.#buildRequestMeta(input.meta);
         const promptPromise = this.#connection.connection.prompt({
           sessionId,
           prompt: promptBlocks,
-          ...(input.meta ? { _meta: input.meta } : {}),
+          ...(promptMeta ? { _meta: promptMeta } : {}),
         });
         const forcePromise = new Promise<never>((_, rejectForce) => {
           activeStream.forceFail = rejectForce;
@@ -1148,6 +1240,21 @@ export class LocalAgent {
     }
   }
 
+  #validateAdditionalDirectories(
+    dirs: readonly string[] | undefined,
+  ): readonly string[] | undefined {
+    if (!dirs || dirs.length === 0) return undefined;
+    if (!this.agentCapabilities.sessionCapabilities?.additionalDirectories) {
+      throw new CapabilityNotSupportedError(this.id, "sessionCapabilities.additionalDirectories");
+    }
+    for (const dir of dirs) {
+      if (!dir.startsWith("/") && !/^[a-zA-Z]:[\\/]/.test(dir)) {
+        throw new AgentStreamError(this.id, `additionalDirectories must be absolute paths: ${dir}`);
+      }
+    }
+    return dirs;
+  }
+
   #validateMcpServers(servers: readonly McpServer[]): readonly McpServer[] {
     const mcpCaps = this.agentCapabilities.mcpCapabilities ?? {};
     for (const server of servers) {
@@ -1166,12 +1273,37 @@ export class LocalAgent {
     meta: Record<string, unknown> | undefined,
     systemPrompt: string | undefined,
   ): Record<string, unknown> | undefined {
-    if (!systemPrompt && !meta) return undefined;
-    if (!systemPrompt) return meta;
-    if (this.id === "claude") {
-      return { ...(meta ?? {}), systemPrompt };
+    let result: Record<string, unknown> | undefined = meta ? { ...meta } : undefined;
+    if (systemPrompt && this.id === "claude") {
+      result = { ...(result ?? {}), systemPrompt };
     }
-    return meta;
+    const trace = this.#collectTraceContext();
+    if (trace) {
+      result = { ...(result ?? {}), ...trace };
+    }
+    return result;
+  }
+
+  #buildRequestMeta(
+    meta: Record<string, unknown> | undefined,
+  ): Record<string, unknown> | undefined {
+    const trace = this.#collectTraceContext();
+    if (!meta && !trace) return undefined;
+    return { ...(meta ?? {}), ...(trace ?? {}) };
+  }
+
+  #collectTraceContext(): Record<string, string> | undefined {
+    if (!this.#traceContext) return undefined;
+    try {
+      const ctx = this.#traceContext();
+      const entries = Object.entries(ctx).filter(([key]) =>
+        ["traceparent", "tracestate", "baggage"].includes(key),
+      );
+      if (entries.length === 0) return undefined;
+      return Object.fromEntries(entries);
+    } catch {
+      return undefined;
+    }
   }
 }
 

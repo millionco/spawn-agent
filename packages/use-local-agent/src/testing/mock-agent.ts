@@ -227,6 +227,13 @@ export const connectMockAgent = async (
       requestPermission: async (request) => dispatcher.onPermissionRequest(request),
       ...(dispatcher.onReadTextFile ? { readTextFile: dispatcher.onReadTextFile } : {}),
       ...(dispatcher.onWriteTextFile ? { writeTextFile: dispatcher.onWriteTextFile } : {}),
+      ...(dispatcher.onCreateTerminal ? { createTerminal: dispatcher.onCreateTerminal } : {}),
+      ...(dispatcher.onTerminalOutput ? { terminalOutput: dispatcher.onTerminalOutput } : {}),
+      ...(dispatcher.onReleaseTerminal ? { releaseTerminal: dispatcher.onReleaseTerminal } : {}),
+      ...(dispatcher.onWaitForTerminalExit
+        ? { waitForTerminalExit: dispatcher.onWaitForTerminalExit }
+        : {}),
+      ...(dispatcher.onKillTerminal ? { killTerminal: dispatcher.onKillTerminal } : {}),
     }),
     ndJsonStream(clientToAgent.writable, agentToClient.readable),
   );

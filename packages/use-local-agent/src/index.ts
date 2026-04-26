@@ -3,6 +3,7 @@ export {
   type LocalAgentClientInfo,
   type LocalAgentConnectOptions,
   type FileSystemHandlers,
+  type TerminalHandlers,
 } from "./local-agent";
 export {
   streamAgent,

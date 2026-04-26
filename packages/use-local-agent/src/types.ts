@@ -114,6 +114,7 @@ export interface PromptInput {
 export interface CreateSessionInput {
   readonly cwd?: string;
   readonly mcpServers?: readonly McpServer[];
+  readonly additionalDirectories?: readonly string[];
   readonly meta?: Record<string, unknown>;
   readonly systemPrompt?: string;
   readonly signal?: AbortSignal;
