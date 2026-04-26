@@ -22,6 +22,7 @@ import {
   PACKAGE_NAME,
   PACKAGE_TITLE,
   PACKAGE_VERSION,
+  PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION,
   USAGE_LIMIT_PATTERNS,
   type SupportedAgentId,
 } from "./constants";
@@ -93,6 +94,7 @@ export interface LocalAgentConnectOptions {
   readonly clock?: Clock;
   readonly onStderr?: (line: string) => void;
   readonly stderrTailLimit?: number;
+  readonly pendingUpdateBufferLimit?: number;
 }
 
 interface SessionState {
@@ -106,6 +108,7 @@ interface SessionState {
   activeStream: ActiveStreamState | undefined;
   pendingPermissions: Set<PendingPermissionInternal>;
   inFlightToolCalls: Map<string, { tool: string }>;
+  droppedPendingUpdateCount: number;
 }
 
 interface PendingPermissionInternal {
@@ -160,6 +163,7 @@ export class LocalAgent {
   #defaultMcpServers: readonly McpServer[];
   #defaultSystemPrompt?: string;
   #inactivityTimeoutMs: number;
+  #pendingUpdateBufferLimit: number;
   #clock: Clock;
   #sessions = new Map<SessionId, SessionState>();
   #pendingUpdates = new Map<string, SessionNotification[]>();
@@ -188,6 +192,8 @@ export class LocalAgent {
     this.#defaultMcpServers = options.mcpServers ?? [];
     this.#defaultSystemPrompt = options.systemPrompt;
     this.#inactivityTimeoutMs = options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
+    this.#pendingUpdateBufferLimit =
+      options.pendingUpdateBufferLimit ?? PENDING_UPDATE_BUFFER_LIMIT_PER_SESSION;
     this.#clock = options.clock ?? realClock;
     const policy: PermissionPolicy = options.permission ?? "auto-allow";
     this.#permissionStream = policy === "stream";
@@ -205,8 +211,14 @@ export class LocalAgent {
         ? builtInAdapter(adapterOrId, { env: options.env })
         : adapterOrId;
 
-    const { dispatcher, clientCapabilities, clientInfo, onFatalError, fatalErrorListeners } =
-      LocalAgent.#buildDispatcher(options);
+    const {
+      dispatcher,
+      clientCapabilities,
+      clientInfo,
+      onFatalError,
+      fatalErrorListeners,
+      getFirstFatalError,
+    } = LocalAgent.#buildDispatcher(options);
 
     const connectionResult = await connect(adapter, {
       stderrTailLimit: options.stderrTailLimit,
@@ -238,6 +250,7 @@ export class LocalAgent {
       clientCapabilities,
       clientInfo,
       fatalErrorListeners,
+      getFirstFatalError,
     });
   }
 
@@ -247,6 +260,7 @@ export class LocalAgent {
     clientInfo: LocalAgentClientInfo;
     onFatalError: (error: AgentUnauthenticatedError | AgentUsageLimitError) => void;
     fatalErrorListeners: Set<(error: AgentUnauthenticatedError | AgentUsageLimitError) => void>;
+    getFirstFatalError: () => AgentUnauthenticatedError | AgentUsageLimitError | undefined;
   } {
     return LocalAgent.#buildDispatcher(options);
   }
@@ -261,6 +275,10 @@ export class LocalAgent {
       readonly fatalErrorListeners: Set<
         (error: AgentUnauthenticatedError | AgentUsageLimitError) => void
       >;
+      readonly getFirstFatalError?: () =>
+        | AgentUnauthenticatedError
+        | AgentUsageLimitError
+        | undefined;
     },
   ): Promise<LocalAgent> {
     const adapterId = connectionResult.adapterId;
@@ -268,19 +286,25 @@ export class LocalAgent {
 
     let initResponse: InitializeResponse;
     try {
-      initResponse = await raceTimeout(
-        connectionResult.connection.initialize({
-          protocolVersion: ACP_PROTOCOL_VERSION,
-          clientCapabilities: init.clientCapabilities,
-          clientInfo: init.clientInfo,
-        }),
-        initializeTimeoutMs,
-        () => new AgentInitTimeoutError(adapterId, initializeTimeoutMs),
-      );
+      initResponse = await raceInitialize(connectionResult, {
+        protocolVersion: ACP_PROTOCOL_VERSION,
+        clientCapabilities: init.clientCapabilities,
+        clientInfo: init.clientInfo,
+        timeoutMs: initializeTimeoutMs,
+      });
     } catch (cause) {
       await connectionResult.dispose();
+      const fatal = init.getFirstFatalError?.();
+      if (fatal) throw fatal;
       if (cause instanceof AgentInitTimeoutError) throw cause;
+      if (cause instanceof LocalAgentError) throw cause;
       throw new AgentInitError(adapterId, cause);
+    }
+
+    const fatalDuringInit = init.getFirstFatalError?.();
+    if (fatalDuringInit) {
+      await connectionResult.dispose();
+      throw fatalDuringInit;
     }
 
     if (
@@ -319,6 +343,7 @@ export class LocalAgent {
     clientInfo: LocalAgentClientInfo;
     onFatalError: (error: AgentUnauthenticatedError | AgentUsageLimitError) => void;
     fatalErrorListeners: Set<(error: AgentUnauthenticatedError | AgentUsageLimitError) => void>;
+    getFirstFatalError: () => AgentUnauthenticatedError | AgentUsageLimitError | undefined;
   } {
     const fs = options.fileSystem;
     const clientCapabilities: schema.ClientCapabilities = {
@@ -347,11 +372,22 @@ export class LocalAgent {
     const fatalErrorListeners = new Set<
       (error: AgentUnauthenticatedError | AgentUsageLimitError) => void
     >();
+    let firstFatalError: AgentUnauthenticatedError | AgentUsageLimitError | undefined;
     const onFatalError = (error: AgentUnauthenticatedError | AgentUsageLimitError): void => {
+      if (!firstFatalError) firstFatalError = error;
       for (const listener of fatalErrorListeners) listener(error);
     };
+    const getFirstFatalError = (): AgentUnauthenticatedError | AgentUsageLimitError | undefined =>
+      firstFatalError;
 
-    return { dispatcher, clientCapabilities, clientInfo, onFatalError, fatalErrorListeners };
+    return {
+      dispatcher,
+      clientCapabilities,
+      clientInfo,
+      onFatalError,
+      fatalErrorListeners,
+      getFirstFatalError,
+    };
   }
 
   async authenticate(methodId: string): Promise<void> {
@@ -396,6 +432,7 @@ export class LocalAgent {
         activeStream: undefined,
         pendingPermissions: new Set(),
         inFlightToolCalls: new Map(),
+        droppedPendingUpdateCount: 0,
       };
       this.#sessions.set(sessionId, state);
       return sessionId;
@@ -427,6 +464,7 @@ export class LocalAgent {
         activeStream: undefined,
         pendingPermissions: new Set(),
         inFlightToolCalls: new Map(),
+        droppedPendingUpdateCount: 0,
       };
       this.#sessions.set(input.sessionId, state);
       return input.sessionId;
@@ -465,6 +503,7 @@ export class LocalAgent {
         activeStream: undefined,
         pendingPermissions: new Set(),
         inFlightToolCalls: new Map(),
+        droppedPendingUpdateCount: 0,
       };
       this.#sessions.set(input.sessionId, state);
       return input.sessionId;
@@ -542,6 +581,46 @@ export class LocalAgent {
     state.activeStream = activeStream;
     this.#scheduleInactivityCheck(state, activeStream);
 
+    const systemPrompt = input.systemPrompt ?? state.systemPrompt;
+    let promptBlocks: ContentBlock[];
+    try {
+      promptBlocks = this.#buildPromptBlocks(input.prompt, systemPrompt);
+      this.#validatePromptCapabilities(promptBlocks);
+    } catch (validationError) {
+      activeStream.inactivityTimer?.clear();
+      events.fail(validationError);
+      state.activeStream = undefined;
+      const failed = Promise.reject<TurnResult>(validationError);
+      failed.catch(() => {});
+      return makeAgentStream(sessionId, events, failed, async () => {});
+    }
+
+    if (input.signal?.aborted) {
+      activeStream.cancelled = true;
+      activeStream.inactivityTimer?.clear();
+      events.push({ type: "finish", stopReason: "cancelled" });
+      events.end();
+      state.activeStream = undefined;
+      return makeAgentStream(sessionId, events, Promise.resolve({
+        text: "",
+        thinking: "",
+        stopReason: "cancelled",
+        sessionId,
+      }), async () => {});
+    }
+
+    if (state.droppedPendingUpdateCount > 0) {
+      const droppedCount = state.droppedPendingUpdateCount;
+      state.droppedPendingUpdateCount = 0;
+      activeStream.events.push({
+        type: "raw",
+        update: {
+          sessionUpdate: "session_info_update",
+          _meta: { droppedNotifications: droppedCount },
+        } as unknown as SessionUpdate,
+      });
+    }
+
     const buffered = this.#pendingUpdates.get(sessionId);
     if (buffered) {
       this.#pendingUpdates.delete(sessionId);
@@ -555,19 +634,6 @@ export class LocalAgent {
         options: state.pendingConfigOptions,
       });
       state.pendingConfigOptions = undefined;
-    }
-
-    const systemPrompt = input.systemPrompt ?? state.systemPrompt;
-    let promptBlocks: ContentBlock[];
-    try {
-      promptBlocks = this.#buildPromptBlocks(input.prompt, systemPrompt);
-      this.#validatePromptCapabilities(promptBlocks);
-    } catch (validationError) {
-      events.fail(validationError);
-      state.activeStream = undefined;
-      const failed = Promise.reject<TurnResult>(validationError);
-      failed.catch(() => {});
-      return makeAgentStream(sessionId, events, failed, async () => {});
     }
 
     let abortListener: (() => void) | undefined;
@@ -719,10 +785,11 @@ export class LocalAgent {
       state.activeStream?.events.end();
     }
     state.activeStream = undefined;
-    for (const pending of state.pendingPermissions) {
+    const pendingSnapshot = [...state.pendingPermissions];
+    state.pendingPermissions.clear();
+    for (const pending of pendingSnapshot) {
       pending.resolve({ outcome: { outcome: "cancelled" } });
     }
-    state.pendingPermissions.clear();
     state.inFlightToolCalls.clear();
   }
 
@@ -775,19 +842,27 @@ export class LocalAgent {
   #dispatchSessionUpdate(notification: SessionNotification): void {
     const sessionId = notification.sessionId as SessionId;
     const state = this.#sessions.get(sessionId);
-    if (!state) {
-      const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
-      buffered.push(notification);
-      this.#pendingUpdates.set(notification.sessionId, buffered);
-      return;
-    }
-    if (!state.activeStream) {
-      const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
-      buffered.push(notification);
-      this.#pendingUpdates.set(notification.sessionId, buffered);
+    if (!state || !state.activeStream) {
+      this.#bufferSessionUpdate(notification, state);
       return;
     }
     this.#emitFromUpdate(state, state.activeStream, notification.update);
+  }
+
+  #bufferSessionUpdate(
+    notification: SessionNotification,
+    state: SessionState | undefined,
+  ): void {
+    const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
+    buffered.push(notification);
+    if (this.#pendingUpdateBufferLimit > 0) {
+      const overflow = buffered.length - this.#pendingUpdateBufferLimit;
+      if (overflow > 0) {
+        buffered.splice(0, overflow);
+        if (state) state.droppedPendingUpdateCount += overflow;
+      }
+    }
+    this.#pendingUpdates.set(notification.sessionId, buffered);
   }
 
   #emitFromUpdate(state: SessionState, active: ActiveStreamState, update: SessionUpdate): void {
@@ -906,10 +981,11 @@ export class LocalAgent {
   async #cancelActiveStream(state: SessionState): Promise<void> {
     if (!state.activeStream || state.activeStream.cancelled) return;
     state.activeStream.cancelled = true;
-    for (const pending of state.pendingPermissions) {
+    const pendingSnapshot = [...state.pendingPermissions];
+    state.pendingPermissions.clear();
+    for (const pending of pendingSnapshot) {
       pending.resolve({ outcome: { outcome: "cancelled" } });
     }
-    state.pendingPermissions.clear();
     for (const [toolCallId, info] of state.inFlightToolCalls) {
       state.activeStream.events.push({
         type: "tool-call-cancelled",
@@ -1039,5 +1115,54 @@ const raceTimeout = <T>(
         rejectRace(error);
       },
     );
+  });
+};
+
+interface InitializeRaceOptions {
+  readonly protocolVersion: number;
+  readonly clientCapabilities: schema.ClientCapabilities;
+  readonly clientInfo: LocalAgentClientInfo;
+  readonly timeoutMs: number;
+}
+
+const raceInitialize = (
+  connectionResult: ConnectResult,
+  options: InitializeRaceOptions,
+): Promise<InitializeResponse> => {
+  const initPromise = connectionResult.connection.initialize({
+    protocolVersion: options.protocolVersion,
+    clientCapabilities: options.clientCapabilities,
+    clientInfo: options.clientInfo,
+  });
+  const timed = raceTimeout(
+    initPromise,
+    options.timeoutMs,
+    () => new AgentInitTimeoutError(connectionResult.adapterId, options.timeoutMs),
+  );
+  return new Promise<InitializeResponse>((resolveRace, rejectRace) => {
+    let settled = false;
+    const settle = (
+      action: () => void,
+    ): void => {
+      if (settled) return;
+      settled = true;
+      action();
+    };
+    timed.then(
+      (response) => settle(() => resolveRace(response)),
+      (error) => settle(() => rejectRace(error)),
+    );
+    connectionResult.closed.then((exit) => {
+      settle(() =>
+        rejectRace(
+          new AgentConnectionClosedError(
+            connectionResult.adapterId,
+            exit.exitCode,
+            exit.signal,
+            connectionResult.stderrTail(),
+          ),
+        ),
+      );
+    });
   });
 };
