@@ -52,6 +52,7 @@ export type {
   SessionModeState,
   SessionNotification,
   SessionUpdate,
+  SlashCommandInput,
   StopReason,
   ToolCallContent,
   ToolCallLocation,

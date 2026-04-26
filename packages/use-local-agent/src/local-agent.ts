@@ -19,6 +19,7 @@ import {
   AUTH_FAILURE_PATTERNS,
   DEFAULT_INACTIVITY_TIMEOUT_MS,
   DEFAULT_INITIALIZE_TIMEOUT_MS,
+  MAX_BUFFERED_UPDATES_PER_SESSION,
   PACKAGE_NAME,
   PACKAGE_TITLE,
   PACKAGE_VERSION,
@@ -53,6 +54,7 @@ import type {
   PendingPermission,
   PromptInput,
   SessionId,
+  SlashCommandInput,
   TurnResult,
   UsageReport,
 } from "./types";
@@ -110,6 +112,7 @@ interface SessionState {
   readonly systemPrompt?: string;
   pendingConfigOptions?: readonly SessionConfigOption[];
   modeState?: SessionModeState;
+  availableCommands?: readonly schema.AvailableCommand[];
   activeStream: ActiveStreamState | undefined;
   pendingPermissions: Set<PendingPermissionInternal>;
   inFlightToolCalls: Map<string, { tool: string }>;
@@ -144,9 +147,15 @@ const matchesAny = (line: string, patterns: ReadonlyArray<string>): boolean => {
 };
 
 const toContentBlocks = (prompt: PromptInput["prompt"]): ContentBlock[] => {
+  if (prompt === undefined) return [];
   if (typeof prompt === "string") return [{ type: "text", text: prompt }];
   return [...prompt];
 };
+
+const formatSlashCommand = (command: SlashCommandInput): string =>
+  command.input && command.input.length > 0
+    ? `/${command.name} ${command.input}`
+    : `/${command.name}`;
 
 const PERMISSION_MODE_PATTERN = /invalid permissions\.defaultmode/i;
 
@@ -473,6 +482,72 @@ export class LocalAgent {
     }
   }
 
+  loadSessionStreaming(input: LoadSessionInput): {
+    readonly sessionId: SessionId;
+    readonly replay: AsyncIterable<AgentEvent>;
+    readonly completion: Promise<void>;
+  } {
+    this.#assertOpen();
+    if (!this.agentCapabilities.loadSession) {
+      throw new CapabilityNotSupportedError(this.id, "loadSession");
+    }
+    const cwd = input.cwd ?? this.#defaultCwd;
+    const mcpServers = this.#validateMcpServers(input.mcpServers ?? this.#defaultMcpServers);
+    const systemPrompt = input.systemPrompt ?? this.#defaultSystemPrompt;
+
+    const events = new AsyncQueue<AgentEvent>();
+    const activeStream: ActiveStreamState = {
+      events,
+      textBuffer: "",
+      thinkingBuffer: "",
+      lastActivityAt: this.#clock.now(),
+      cancelled: false,
+    };
+    const state: SessionState = {
+      id: input.sessionId,
+      cwd,
+      mcpServers,
+      meta: input.meta,
+      systemPrompt,
+      activeStream,
+      pendingPermissions: new Set(),
+      inFlightToolCalls: new Map(),
+    };
+    this.#sessions.set(input.sessionId, state);
+
+    const buffered = this.#pendingUpdates.get(input.sessionId);
+    if (buffered) {
+      this.#pendingUpdates.delete(input.sessionId);
+      for (const notification of buffered) {
+        this.#emitFromUpdate(state, activeStream, notification.update);
+      }
+    }
+
+    const completion = (async (): Promise<void> => {
+      try {
+        await this.#connection.connection.loadSession({
+          sessionId: input.sessionId,
+          cwd,
+          mcpServers: [...mcpServers],
+        });
+        events.end();
+      } catch (cause) {
+        const mapped = this.#mapSessionError(cause, "load");
+        events.fail(mapped);
+        this.#sessions.delete(input.sessionId);
+        throw mapped;
+      } finally {
+        state.activeStream = undefined;
+      }
+    })();
+
+    return {
+      sessionId: input.sessionId,
+      replay: { [Symbol.asyncIterator]: () => events[Symbol.asyncIterator]() },
+      completion,
+    };
+  }
+
   async listSessions(): Promise<schema.ListSessionsResponse> {
     this.#assertOpen();
     if (!this.agentCapabilities.sessionCapabilities?.list) {
@@ -524,6 +599,18 @@ export class LocalAgent {
       this.#sessions.delete(sessionId);
       this.#pendingUpdates.delete(sessionId);
     }
+  }
+
+  commandsFor(sessionId: SessionId): readonly schema.AvailableCommand[] {
+    return this.#sessions.get(sessionId)?.availableCommands ?? [];
+  }
+
+  modeStateFor(sessionId: SessionId): SessionModeState | undefined {
+    return this.#sessions.get(sessionId)?.modeState;
+  }
+
+  configOptionsFor(sessionId: SessionId): readonly SessionConfigOption[] {
+    return this.#sessions.get(sessionId)?.pendingConfigOptions ?? [];
   }
 
   async setMode(sessionId: SessionId, modeId: string): Promise<void> {
@@ -598,7 +685,8 @@ export class LocalAgent {
     const systemPrompt = input.systemPrompt ?? state.systemPrompt;
     let promptBlocks: ContentBlock[];
     try {
-      promptBlocks = this.#buildPromptBlocks(input.prompt, systemPrompt);
+      const baseBlocks = this.#applySlashCommand(input, state);
+      promptBlocks = this.#buildPromptBlocks(baseBlocks, systemPrompt);
       this.#validatePromptCapabilities(promptBlocks);
     } catch (validationError) {
       events.fail(validationError);
@@ -806,6 +894,9 @@ export class LocalAgent {
         respond,
         cancel,
       };
+      if (state.activeStream) {
+        state.activeStream.lastActivityAt = this.#clock.now();
+      }
       state.activeStream?.events.push({ type: "permission-request", request: pending });
     });
   }
@@ -814,18 +905,23 @@ export class LocalAgent {
     const sessionId = notification.sessionId as SessionId;
     const state = this.#sessions.get(sessionId);
     if (!state) {
-      const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
-      buffered.push(notification);
-      this.#pendingUpdates.set(notification.sessionId, buffered);
+      this.#bufferUpdate(notification);
       return;
     }
     if (!state.activeStream) {
-      const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
-      buffered.push(notification);
-      this.#pendingUpdates.set(notification.sessionId, buffered);
+      this.#bufferUpdate(notification);
       return;
     }
     this.#emitFromUpdate(state, state.activeStream, notification.update);
+  }
+
+  #bufferUpdate(notification: SessionNotification): void {
+    const buffered = this.#pendingUpdates.get(notification.sessionId) ?? [];
+    buffered.push(notification);
+    while (buffered.length > MAX_BUFFERED_UPDATES_PER_SESSION) {
+      buffered.shift();
+    }
+    this.#pendingUpdates.set(notification.sessionId, buffered);
   }
 
   #emitFromUpdate(state: SessionState, active: ActiveStreamState, update: SessionUpdate): void {
@@ -896,10 +992,17 @@ export class LocalAgent {
         return;
       }
       case "available_commands_update": {
+        state.availableCommands = update.availableCommands;
         active.events.push({ type: "available-commands", commands: update.availableCommands });
         return;
       }
       case "current_mode_update": {
+        if (state.modeState) {
+          state.modeState = {
+            ...state.modeState,
+            currentModeId: update.currentModeId,
+          };
+        }
         active.events.push({ type: "mode-changed", modeId: update.currentModeId });
         return;
       }
@@ -931,6 +1034,11 @@ export class LocalAgent {
     if (this.#inactivityTimeoutMs <= 0) return;
     const tick = (): void => {
       if (active !== state.activeStream) return;
+      if (state.pendingPermissions.size > 0) {
+        active.lastActivityAt = this.#clock.now();
+        active.inactivityTimer = this.#clock.setTimeout(tick, this.#inactivityTimeoutMs);
+        return;
+      }
       const elapsed = this.#clock.now() - active.lastActivityAt;
       if (elapsed >= this.#inactivityTimeoutMs) {
         this.#cleanupSession(state, new AgentInactivityError(this.id, state.id, elapsed));
@@ -988,16 +1096,37 @@ export class LocalAgent {
   }
 
   #buildPromptBlocks(
-    prompt: PromptInput["prompt"],
+    blocks: readonly ContentBlock[],
     systemPrompt: string | undefined,
   ): ContentBlock[] {
-    const blocks = toContentBlocks(prompt);
-    if (!systemPrompt || this.id === "claude") return blocks;
-    if (blocks.length > 0 && blocks[0].type === "text") {
-      const first = blocks[0];
-      return [{ type: "text", text: `${systemPrompt}\n\n${first.text}` }, ...blocks.slice(1)];
+    const copy = [...blocks];
+    if (!systemPrompt || this.id === "claude") return copy;
+    if (copy.length > 0 && copy[0].type === "text") {
+      const first = copy[0];
+      return [{ type: "text", text: `${systemPrompt}\n\n${first.text}` }, ...copy.slice(1)];
     }
-    return [{ type: "text", text: systemPrompt }, ...blocks];
+    return [{ type: "text", text: systemPrompt }, ...copy];
+  }
+
+  #applySlashCommand(input: PromptInput, state: SessionState): readonly ContentBlock[] {
+    const blocks = toContentBlocks(input.prompt);
+    if (!input.command) return blocks;
+    if (state.availableCommands && state.availableCommands.length > 0) {
+      const known = state.availableCommands.some((command) => command.name === input.command!.name);
+      if (!known) {
+        throw new AgentStreamError(
+          this.id,
+          `Slash command "${input.command.name}" is not advertised by ${this.displayName}`,
+        );
+      }
+    }
+    const commandText = formatSlashCommand(input.command);
+    if (blocks.length === 0) return [{ type: "text", text: commandText }];
+    if (blocks[0].type === "text") {
+      const first = blocks[0];
+      return [{ type: "text", text: `${commandText} ${first.text}` }, ...blocks.slice(1)];
+    }
+    return [{ type: "text", text: commandText }, ...blocks];
   }
 
   #validatePromptCapabilities(blocks: ReadonlyArray<ContentBlock>): void {

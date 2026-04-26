@@ -223,7 +223,16 @@ export const isMethodNotFoundJsonRpcError = (cause: unknown): boolean =>
   getJsonRpcErrorCode(cause) === ACP_METHOD_NOT_FOUND_ERROR_CODE;
 
 const stringifyCause = (cause: unknown): string => {
-  if (cause instanceof Error) return cause.message;
+  if (cause instanceof Error) {
+    if (
+      cause.cause instanceof Error &&
+      cause.cause.message &&
+      cause.cause.message !== cause.message
+    ) {
+      return `${cause.message} (caused by: ${cause.cause.message})`;
+    }
+    return cause.message;
+  }
   if (typeof cause === "string") return cause;
   try {
     return JSON.stringify(cause);
