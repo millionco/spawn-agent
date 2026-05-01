@@ -95,6 +95,13 @@ await streamText({
   prompt: "agent client protocol",
   providerOptions: { spawnAgent: { command: "web" } },
 });
+
+// resume an existing session later
+await using resumed = await createSpawnAgentSession("codex", {
+  cwd: "/Users/me/project",
+  session: { sessionId: "your-saved-session-id" },
+});
+await streamText({ model: resumed.model, prompt: "continue from where we left off" });
 ```
 
 For human-in-the-loop permission prompts, terminal handlers, and session resume, the `session.agent` field exposes the underlying `SpawnAgent`. See [`packages/spawn-agent/src/index.ts`](https://github.com/millionco/spawn-agent/blob/main/packages/spawn-agent/src/index.ts) for the full API.
