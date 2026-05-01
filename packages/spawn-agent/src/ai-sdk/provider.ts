@@ -3,7 +3,7 @@ import type { EmbeddingModelV3, ImageModelV3, LanguageModelV3, ProviderV3 } from
 import type { AgentAdapter } from "../adapter";
 import type { SupportedAgentId } from "../constants";
 import { SpawnAgent, type SpawnAgentConnectOptions } from "../spawn-agent";
-import type { CreateSessionInput, SessionId } from "../types";
+import type { CreateSessionInput, LoadSessionInput, SessionId } from "../types";
 import { type AcquiredSession, SpawnAgentLanguageModel } from "./spawn-agent-language-model";
 
 export type SpawnAgentProviderSettings = SpawnAgentConnectOptions;
@@ -15,7 +15,7 @@ export interface SpawnAgentProvider extends ProviderV3 {
 }
 
 export interface SpawnAgentSessionOptions extends SpawnAgentConnectOptions {
-  readonly session?: CreateSessionInput;
+  readonly session?: CreateSessionInput | LoadSessionInput;
 }
 
 export interface SpawnAgentSession extends AsyncDisposable {
@@ -150,7 +150,11 @@ export const createSpawnAgentSession = async (
   });
   let sessionId: SessionId;
   try {
-    sessionId = await agent.createSession(sessionInput);
+    if (sessionInput && "sessionId" in sessionInput) {
+      sessionId = await agent.resumeSession(sessionInput);
+    } else {
+      sessionId = await agent.createSession(sessionInput);
+    }
   } catch (cause) {
     await agent.close();
     throw cause;
