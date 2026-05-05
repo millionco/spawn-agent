@@ -25,7 +25,7 @@ export const cursor = (options: AdapterFactoryOptions = {}): AgentAdapter => {
     },
     checkAuthenticated: async () => {
       try {
-        const result = await runCommand(bin, ["auth", "whoami"], {
+        const result = await runCommand(bin, ["whoami"], {
           timeoutMs: DEFAULT_AUTH_CHECK_TIMEOUT_MS,
         });
         return result.exitCode === 0 && result.stdout.trim().length > 0;
@@ -55,7 +55,7 @@ export const cursor = (options: AdapterFactoryOptions = {}): AgentAdapter => {
         throw new AgentInitError(PROVIDER, cause);
       }
       try {
-        const whoami = await runCommand(bin, ["auth", "whoami"], {
+        const whoami = await runCommand(bin, ["whoami"], {
           timeoutMs: DEFAULT_AUTH_CHECK_TIMEOUT_MS,
         });
         if (whoami.exitCode !== 0 || whoami.stdout.trim().length === 0) {
